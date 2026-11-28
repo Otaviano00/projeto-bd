@@ -1,5 +1,7 @@
 package com.projectBD.demo.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -31,9 +33,16 @@ public class Cenario {
     @Column(name = "descricao", nullable = false, columnDefinition = "TEXT")
     private String descricao;
 
+    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
+    @JsonIgnore
     @Lob
     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
     private byte[] imagem;
+
+    @JsonProperty("temImagem")
+    public boolean temImagem() {
+        return imagem != null && imagem.length > 0;
+    }
 
     public static Cenario ref(Long idCenario) {
         Cenario cenario = new Cenario();

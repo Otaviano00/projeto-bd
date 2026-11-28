@@ -1,0 +1,2197 @@
+diff --git a/compose.yaml b/compose.yaml
+index 4d4aa0d..6a9ee06 100644
+--- a/compose.yaml
++++ b/compose.yaml
+@@ -17,6 +17,7 @@ services:
+       - mysql_data:/var/lib/mysql
+       - ./docs/db/MR/scripts/MR_RPG.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+       - ./docs/db/MR/scripts/01_triggers.sql:/docker-entrypoint-initdb.d/02_triggers.sql:ro
++      - ./docs/db/MR/scripts/02_views_procedures.sql:/docker-entrypoint-initdb.d/03_views_procedures.sql:ro
+     healthcheck:
+       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+       interval: 5s
+diff --git a/docs/db/MR/scripts/01_triggers.sql b/docs/db/MR/scripts/01_triggers.sql
+index 8e9d66d..529641e 100644
+--- a/docs/db/MR/scripts/01_triggers.sql
++++ b/docs/db/MR/scripts/01_triggers.sql
+@@ -3,6 +3,7 @@ USE gerenciamento_rpg;
+ DROP TRIGGER IF EXISTS ANOTACAO_BEFORE_INSERT;
+ DROP TRIGGER IF EXISTS SESSAO_BEFORE_INSERT;
+ DROP TRIGGER IF EXISTS FICHAS_TEMPLATE_BEFORE_INSERT;
++DROP TRIGGER IF EXISTS CAMPANHA_BEFORE_UPDATE;
+ 
+ DELIMITER $$
+ 
+@@ -19,6 +20,8 @@ BEGIN
+     END IF;
+ END$$
+ 
++-- Numera a sessao automaticamente e impede sessoes em campanhas encerradas
++-- (SQLSTATE 45000 e tratado pela API como 409 Conflict).
+ CREATE TRIGGER SESSAO_BEFORE_INSERT
+ BEFORE INSERT ON SESSAO
+ FOR EACH ROW
+@@ -30,6 +33,11 @@ BEGIN
+             WHERE id_campanha = NEW.id_campanha
+         );
+     END IF;
++
++    IF (SELECT status FROM CAMPANHA WHERE id_campanha = NEW.id_campanha) = 'INATIVA' THEN
++        SIGNAL SQLSTATE '45000'
++            SET MESSAGE_TEXT = 'Nao e possivel criar sessao em campanha inativa';
++    END IF;
+ END$$
+ 
+ CREATE TRIGGER FICHAS_TEMPLATE_BEFORE_INSERT
+@@ -45,4 +53,17 @@ BEGIN
+     END IF;
+ END$$
+ 
++-- Mantem status e finished_at coerentes: ao inativar a campanha a data de
++-- encerramento e preenchida; ao reativar, ela e limpa.
++CREATE TRIGGER CAMPANHA_BEFORE_UPDATE
++BEFORE UPDATE ON CAMPANHA
++FOR EACH ROW
++BEGIN
++    IF NEW.status = 'INATIVA' AND NEW.finished_at IS NULL THEN
++        SET NEW.finished_at = NOW();
++    ELSEIF NEW.status = 'ATIVA' THEN
++        SET NEW.finished_at = NULL;
++    END IF;
++END$$
++
+ DELIMITER ;
+diff --git a/docs/db/MR/scripts/02_views_procedures.sql b/docs/db/MR/scripts/02_views_procedures.sql
+new file mode 100644
+index 0000000..a5bb058
+--- /dev/null
++++ b/docs/db/MR/scripts/02_views_procedures.sql
+@@ -0,0 +1,159 @@
++USE gerenciamento_rpg;
++
++-- -----------------------------------------------------
++-- View: resumo de cada campanha (mestre, sistema e totais)
++-- -----------------------------------------------------
++DROP VIEW IF EXISTS v_resumo_campanha;
++
++CREATE VIEW v_resumo_campanha AS
++SELECT c.id_campanha,
++       c.nome,
++       c.status,
++       u.nome AS nome_mestre,
++       s.nome AS nome_sistema,
++       (SELECT COUNT(*)
++          FROM SESSAO se
++         WHERE se.id_campanha = c.id_campanha) AS total_sessoes,
++       (SELECT COUNT(DISTINCT ps.id_personagem)
++          FROM PERSONAGEM_SESSAO ps
++         WHERE ps.id_campanha = c.id_campanha) AS total_personagens,
++       (SELECT COUNT(*)
++          FROM CAMPANHA_NPC cn
++         WHERE cn.id_campanha = c.id_campanha) AS total_npcs,
++       (SELECT COUNT(*)
++          FROM CAMPANHA_CENARIO cc
++         WHERE cc.id_campanha = c.id_campanha) AS total_cenarios,
++       (SELECT MAX(se.data_hora)
++          FROM SESSAO se
++         WHERE se.id_campanha = c.id_campanha) AS ultima_sessao
++  FROM CAMPANHA c
++  JOIN USUARIO u ON u.id_usuario = c.id_mestre
++  JOIN SISTEMA s ON s.id_sistema = c.id_sistema;
++
++DROP PROCEDURE IF EXISTS sp_encerrar_campanha;
++DROP PROCEDURE IF EXISTS sp_renumerar_sessoes;
++
++DELIMITER $$
++
++-- -----------------------------------------------------
++-- Procedure: encerra a campanha e todas as suas sessoes em aberto.
++-- Tudo ou nada: qualquer erro desfaz as alteracoes (ROLLBACK).
++-- O trigger CAMPANHA_BEFORE_UPDATE preenche CAMPANHA.finished_at.
++-- -----------------------------------------------------
++CREATE PROCEDURE sp_encerrar_campanha(
++    IN  p_id_campanha        INT,
++    OUT p_sessoes_encerradas INT
++)
++BEGIN
++    DECLARE v_status VARCHAR(10) DEFAULT NULL;
++
++    DECLARE EXIT HANDLER FOR SQLEXCEPTION
++    BEGIN
++        ROLLBACK;
++        RESIGNAL;
++    END;
++
++    START TRANSACTION;
++
++    SELECT status INTO v_status
++      FROM CAMPANHA
++     WHERE id_campanha = p_id_campanha
++       FOR UPDATE;
++
++    IF v_status IS NULL THEN
++        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Campanha nao encontrada';
++    END IF;
++
++    IF v_status = 'INATIVA' THEN
++        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Campanha ja esta encerrada';
++    END IF;
++
++    UPDATE SESSAO
++       SET finished_at = NOW()
++     WHERE id_campanha = p_id_campanha
++       AND finished_at IS NULL;
++    SET p_sessoes_encerradas = ROW_COUNT();
++
++    UPDATE CAMPANHA
++       SET status = 'INATIVA'
++     WHERE id_campanha = p_id_campanha;
++
++    COMMIT;
++END$$
++
++-- -----------------------------------------------------
++-- Procedure com CURSOR: depois de apagar sessoes sobram "buracos" na
++-- numeracao (1, 3, 4). Percorre as sessoes em ordem e renumera 1..N.
++--
++-- O cursor le uma copia (tabela temporaria) das sessoes: o MySQL declara
++-- cursores como "asensitive", entao ler a propria SESSAO enquanto ela e
++-- alterada no laco teria comportamento indefinido.
++-- Como a numeracao so diminui e o laco e crescente, o novo numero e sempre
++-- livre; PERSONAGEM_SESSAO acompanha via ON UPDATE CASCADE.
++-- -----------------------------------------------------
++CREATE PROCEDURE sp_renumerar_sessoes(
++    IN  p_id_campanha INT,
++    OUT p_total       INT
++)
++BEGIN
++    DECLARE v_numero_atual INT;
++    DECLARE v_novo_numero  INT DEFAULT 0;
++    DECLARE v_achou        INT DEFAULT NULL;
++    DECLARE v_fim          INT DEFAULT 0;
++
++    DECLARE cur_sessoes CURSOR FOR
++        SELECT numero_sessao
++          FROM tmp_ordem_sessoes
++         ORDER BY numero_sessao;
++
++    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_fim = 1;
++
++    DECLARE EXIT HANDLER FOR SQLEXCEPTION
++    BEGIN
++        ROLLBACK;
++        DROP TEMPORARY TABLE IF EXISTS tmp_ordem_sessoes;
++        RESIGNAL;
++    END;
++
++    START TRANSACTION;
++
++    -- Trava a campanha: inserir sessao (FK) espera este commit.
++    SELECT id_campanha INTO v_achou
++      FROM CAMPANHA
++     WHERE id_campanha = p_id_campanha
++       FOR UPDATE;
++
++    IF v_achou IS NULL THEN
++        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Campanha nao encontrada';
++    END IF;
++
++    DROP TEMPORARY TABLE IF EXISTS tmp_ordem_sessoes;
++    CREATE TEMPORARY TABLE tmp_ordem_sessoes AS
++        SELECT numero_sessao
++          FROM SESSAO
++         WHERE id_campanha = p_id_campanha;
++
++    SET v_fim = 0;
++    OPEN cur_sessoes;
++    leitura: LOOP
++        FETCH cur_sessoes INTO v_numero_atual;
++        IF v_fim = 1 THEN
++            LEAVE leitura;
++        END IF;
++
++        SET v_novo_numero = v_novo_numero + 1;
++        IF v_numero_atual <> v_novo_numero THEN
++            UPDATE SESSAO
++               SET numero_sessao = v_novo_numero
++             WHERE id_campanha = p_id_campanha
++               AND numero_sessao = v_numero_atual;
++        END IF;
++    END LOOP leitura;
++    CLOSE cur_sessoes;
++
++    COMMIT;
++    DROP TEMPORARY TABLE IF EXISTS tmp_ordem_sessoes;
++    SET p_total = v_novo_numero;
++END$$
++
++DELIMITER ;
+diff --git a/docs/db/MR/scripts/MR_RPG.sql b/docs/db/MR/scripts/MR_RPG.sql
+index 9886f95..e101535 100644
+--- a/docs/db/MR/scripts/MR_RPG.sql
++++ b/docs/db/MR/scripts/MR_RPG.sql
+@@ -288,7 +288,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_MONSTRO` ;
+ CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_MONSTRO` (
+   `id_sistema` INT NOT NULL,
+   `id_monstro` INT NOT NULL,
+-  `ficha_arquivo` BLOB NULL DEFAULT NULL,
++  `ficha_arquivo` MEDIUMBLOB NULL DEFAULT NULL,
+   PRIMARY KEY (`id_sistema`, `id_monstro`),
+   INDEX `fk_sistema_monstro_monstro` (`id_monstro` ASC) VISIBLE,
+   CONSTRAINT `fk_sistema_monstro_sistema`
+@@ -312,7 +312,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_ITEM` ;
+ CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_ITEM` (
+   `id_sistema` INT NOT NULL,
+   `id_item` INT NOT NULL,
+-  `ficha_arquivo` BLOB NULL DEFAULT NULL,
++  `ficha_arquivo` MEDIUMBLOB NULL DEFAULT NULL,
+   PRIMARY KEY (`id_sistema`, `id_item`),
+   INDEX `fk_sistema_item_item` (`id_item` ASC) VISIBLE,
+   CONSTRAINT `fk_sistema_item_sistema`
+@@ -336,7 +336,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_PERSONAGEM` ;
+ CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_PERSONAGEM` (
+   `id_sistema` INT NOT NULL,
+   `id_personagem` INT NOT NULL,
+-  `ficha_arquivo` BLOB NULL DEFAULT NULL,
++  `ficha_arquivo` MEDIUMBLOB NULL DEFAULT NULL,
+   PRIMARY KEY (`id_sistema`, `id_personagem`),
+   INDEX `fk_sistema_personagem_personagem` (`id_personagem` ASC) VISIBLE,
+   CONSTRAINT `fk_sistema_personagem_sistema`
+@@ -360,7 +360,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_NPC` ;
+ CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_NPC` (
+   `id_sistema` INT NOT NULL,
+   `id_npc` INT NOT NULL,
+-  `ficha_arquivo` BLOB NULL,
++  `ficha_arquivo` MEDIUMBLOB NULL,
+   PRIMARY KEY (`id_sistema`, `id_npc`),
+   INDEX `fk_SISTEMA_has_NPC_NPC1_idx` (`id_npc` ASC) VISIBLE,
+   INDEX `fk_SISTEMA_has_NPC_SISTEMA1_idx` (`id_sistema` ASC) VISIBLE,
+@@ -385,7 +385,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`FICHAS_TEMPLATE` ;
+ CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`FICHAS_TEMPLATE` (
+   `numero_ficha` INT NOT NULL,
+   `id_sistema` INT NOT NULL,
+-  `ficha_arquivo` BLOB NOT NULL,
++  `ficha_arquivo` MEDIUMBLOB NOT NULL,
+   `tipo` ENUM('PERSONAGEM', 'NPC', 'ITEM', 'MONSTRO') NOT NULL,
+   PRIMARY KEY (`numero_ficha`, `id_sistema`),
+   INDEX `fk_FICHAS_TEMPLATE_SISTEMA1_idx` (`id_sistema` ASC) VISIBLE,
+diff --git a/src/main/java/com/projectBD/demo/controller/ApiExceptionHandler.java b/src/main/java/com/projectBD/demo/controller/ApiExceptionHandler.java
+index b792837..814c8a2 100644
+--- a/src/main/java/com/projectBD/demo/controller/ApiExceptionHandler.java
++++ b/src/main/java/com/projectBD/demo/controller/ApiExceptionHandler.java
+@@ -25,6 +25,10 @@ public class ApiExceptionHandler {
+ 
+     @ExceptionHandler(DaoException.class)
+     public ProblemDetail erroDeDados(DaoException e) {
++        SQLException regra = regraDeNegocio(e);
++        if (regra != null) {
++            return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, regra.getMessage());
++        }
+         if (violaIntegridade(e)) {
+             return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                     "Operacao viola a integridade dos dados (registro duplicado, inexistente ou em uso)");
+@@ -32,6 +36,16 @@ public class ApiExceptionHandler {
+         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Erro ao acessar o banco de dados");
+     }
+ 
++    // SIGNAL SQLSTATE '45000' (triggers e procedures): a mensagem e escrita por nos, entao pode ser exibida.
++    private SQLException regraDeNegocio(Throwable erro) {
++        for (Throwable atual = erro; atual != null; atual = atual.getCause()) {
++            if (atual instanceof SQLException sql && "45000".equals(sql.getSQLState())) {
++                return sql;
++            }
++        }
++        return null;
++    }
++
+     private boolean violaIntegridade(Throwable erro) {
+         for (Throwable atual = erro; atual != null; atual = atual.getCause()) {
+             if (atual instanceof SQLException sql && sql.getSQLState() != null && sql.getSQLState().startsWith("23")) {
+diff --git a/src/main/java/com/projectBD/demo/controller/ArquivoController.java b/src/main/java/com/projectBD/demo/controller/ArquivoController.java
+new file mode 100644
+index 0000000..e12ea39
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/controller/ArquivoController.java
+@@ -0,0 +1,98 @@
++package com.projectBD.demo.controller;
++
++import com.projectBD.demo.dto.Arquivo;
++import com.projectBD.demo.service.ArquivoService;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.CacheControl;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.MediaType;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.DeleteMapping;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.multipart.MultipartFile;
++
++/**
++ * Arquivos binarios (BLOB) fora do JSON:
++ *  - upload: multipart/form-data, campo "arquivo" (PUT);
++ *  - download: GET devolve os bytes com o Content-Type correto, entao o front
++ *    usa a propria URL em &lt;img src&gt; / &lt;a href&gt; / &lt;iframe&gt;.
++ *
++ * {tipo} da imagem: personagens | npcs | monstros | cenarios | itens
++ * {tipo} da ficha:  personagens | npcs | monstros | itens
++ */
++@RestController
++public class ArquivoController {
++
++    @Autowired
++    private ArquivoService service;
++
++    // ---- imagem ----
++
++    @GetMapping("/{tipo}/{id}/imagem")
++    public ResponseEntity<byte[]> baixarImagem(@PathVariable String tipo, @PathVariable Long id) {
++        return resposta(service.baixarImagem(tipo, id));
++    }
++
++    @PutMapping(value = "/{tipo}/{id}/imagem", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void salvarImagem(@PathVariable String tipo, @PathVariable Long id,
++                             @RequestParam("arquivo") MultipartFile arquivo) {
++        service.salvarImagem(tipo, id, Uploads.bytes(arquivo));
++    }
++
++    @DeleteMapping("/{tipo}/{id}/imagem")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void removerImagem(@PathVariable String tipo, @PathVariable Long id) {
++        service.removerImagem(tipo, id);
++    }
++
++    // ---- ficha da entidade em um sistema (associacao criada antes via POST /{tipo}/{id}/sistemas/{idSistema}) ----
++
++    @GetMapping("/{tipo}/{id}/sistemas/{idSistema}/ficha")
++    public ResponseEntity<byte[]> baixarFicha(@PathVariable String tipo, @PathVariable Long id,
++                                              @PathVariable Long idSistema) {
++        return resposta(service.baixarFicha(tipo, id, idSistema));
++    }
++
++    @PutMapping(value = "/{tipo}/{id}/sistemas/{idSistema}/ficha", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void salvarFicha(@PathVariable String tipo, @PathVariable Long id, @PathVariable Long idSistema,
++                            @RequestParam("arquivo") MultipartFile arquivo) {
++        service.salvarFicha(tipo, id, idSistema, Uploads.bytes(arquivo));
++    }
++
++    @DeleteMapping("/{tipo}/{id}/sistemas/{idSistema}/ficha")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void removerFicha(@PathVariable String tipo, @PathVariable Long id, @PathVariable Long idSistema) {
++        service.removerFicha(tipo, id, idSistema);
++    }
++
++    // ---- arquivo do template de ficha (a criacao do template e em POST /sistemas/{id}/fichas) ----
++
++    @GetMapping("/sistemas/{idSistema}/fichas/{numeroFicha}/arquivo")
++    public ResponseEntity<byte[]> baixarFichaTemplate(@PathVariable Long idSistema, @PathVariable Long numeroFicha) {
++        return resposta(service.baixarFichaTemplate(idSistema, numeroFicha));
++    }
++
++    @PutMapping(value = "/sistemas/{idSistema}/fichas/{numeroFicha}/arquivo",
++            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void salvarFichaTemplate(@PathVariable Long idSistema, @PathVariable Long numeroFicha,
++                                    @RequestParam("arquivo") MultipartFile arquivo) {
++        service.salvarFichaTemplate(idSistema, numeroFicha, Uploads.bytes(arquivo));
++    }
++
++    private static ResponseEntity<byte[]> resposta(Arquivo arquivo) {
++        return ResponseEntity.ok()
++                .contentType(MediaType.parseMediaType(arquivo.contentType()))
++                .contentLength(arquivo.conteudo().length)
++                .cacheControl(CacheControl.noCache())
++                .header("X-Content-Type-Options", "nosniff")
++                .body(arquivo.conteudo());
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/controller/CampanhaController.java b/src/main/java/com/projectBD/demo/controller/CampanhaController.java
+index 81f7de3..e363c19 100644
+--- a/src/main/java/com/projectBD/demo/controller/CampanhaController.java
++++ b/src/main/java/com/projectBD/demo/controller/CampanhaController.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.controller;
+ 
++import com.projectBD.demo.dto.Operacoes.CampanhaCompletaRequest;
++import com.projectBD.demo.dto.Operacoes.EncerramentoCampanha;
+ import com.projectBD.demo.entity.Campanha;
+ import com.projectBD.demo.entity.CampanhaCenario;
+ import com.projectBD.demo.entity.CampanhaNpc;
+@@ -45,6 +47,17 @@ public class CampanhaController {
+         return service.criar(campanha);
+     }
+ 
++    @PostMapping("/completa")
++    @ResponseStatus(HttpStatus.CREATED)
++    public Campanha criarCompleta(@RequestBody CampanhaCompletaRequest pedido) {
++        return service.criarCompleta(pedido);
++    }
++
++    @PostMapping("/{idCampanha}/encerrar")
++    public EncerramentoCampanha encerrar(@PathVariable Long idCampanha) {
++        return service.encerrar(idCampanha);
++    }
++
+     @PutMapping("/{idCampanha}")
+     public Campanha atualizar(@PathVariable Long idCampanha, @RequestBody Campanha campanha) {
+         return service.atualizar(idCampanha, campanha);
+diff --git a/src/main/java/com/projectBD/demo/controller/FichasTemplateController.java b/src/main/java/com/projectBD/demo/controller/FichasTemplateController.java
+index 70d6ada..89efca1 100644
+--- a/src/main/java/com/projectBD/demo/controller/FichasTemplateController.java
++++ b/src/main/java/com/projectBD/demo/controller/FichasTemplateController.java
+@@ -1,9 +1,11 @@
+ package com.projectBD.demo.controller;
+ 
+ import com.projectBD.demo.entity.FichasTemplate;
++import com.projectBD.demo.entity.enums.TipoFicha;
+ import com.projectBD.demo.service.FichasTemplateService;
+ import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.http.HttpStatus;
++import org.springframework.http.MediaType;
+ import org.springframework.web.bind.annotation.DeleteMapping;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -11,8 +13,10 @@ import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.multipart.MultipartFile;
+ 
+ import java.util.List;
+ 
+@@ -33,9 +37,14 @@ public class FichasTemplateController {
+         return service.buscarPorId(idSistema, numeroFicha);
+     }
+ 
+-    @PostMapping
++    // multipart/form-data: campos "tipo" (PERSONAGEM|NPC|ITEM|MONSTRO) e "arquivo" (PDF ou imagem).
++    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+     @ResponseStatus(HttpStatus.CREATED)
+-    public FichasTemplate criar(@PathVariable Long idSistema, @RequestBody FichasTemplate ficha) {
++    public FichasTemplate criar(@PathVariable Long idSistema, @RequestParam TipoFicha tipo,
++                                @RequestParam("arquivo") MultipartFile arquivo) {
++        FichasTemplate ficha = new FichasTemplate();
++        ficha.setTipo(tipo);
++        ficha.setFichaArquivo(Uploads.bytes(arquivo));
+         return service.criar(idSistema, ficha);
+     }
+ 
+diff --git a/src/main/java/com/projectBD/demo/controller/PersonagemController.java b/src/main/java/com/projectBD/demo/controller/PersonagemController.java
+index 4d7bfb2..5fcb509 100644
+--- a/src/main/java/com/projectBD/demo/controller/PersonagemController.java
++++ b/src/main/java/com/projectBD/demo/controller/PersonagemController.java
+@@ -74,6 +74,12 @@ public class PersonagemController {
+         service.desassociarItem(idPersonagem, idItem);
+     }
+ 
++    @PostMapping("/{idPersonagem}/itens/{idItem}/transferir")
++    public PersonagemItem transferirItem(@PathVariable Long idPersonagem, @PathVariable Long idItem,
++                                         @RequestParam Long para, @RequestParam Long quantidade) {
++        return service.transferirItem(idPersonagem, para, idItem, quantidade);
++    }
++
+     @GetMapping("/{idPersonagem}/sistemas")
+     public List<Sistema> buscarSistemas(@PathVariable Long idPersonagem) {
+         return service.buscarSistemas(idPersonagem);
+diff --git a/src/main/java/com/projectBD/demo/controller/RelatorioController.java b/src/main/java/com/projectBD/demo/controller/RelatorioController.java
+new file mode 100644
+index 0000000..d445fb5
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/controller/RelatorioController.java
+@@ -0,0 +1,55 @@
++package com.projectBD.demo.controller;
++
++import com.projectBD.demo.dto.Relatorios.CampanhaParada;
++import com.projectBD.demo.dto.Relatorios.InventarioPersonagem;
++import com.projectBD.demo.dto.Relatorios.ItemRanking;
++import com.projectBD.demo.dto.Relatorios.MestreEJogador;
++import com.projectBD.demo.dto.Relatorios.PersonagemAssiduo;
++import com.projectBD.demo.dto.Relatorios.ResumoCampanha;
++import com.projectBD.demo.service.RelatorioService;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++import java.util.List;
++
++@RestController
++@RequestMapping("/relatorios")
++public class RelatorioController {
++
++    @Autowired
++    private RelatorioService service;
++
++    @GetMapping("/campanhas/resumo")
++    public List<ResumoCampanha> resumoDasCampanhas() {
++        return service.resumoDasCampanhas();
++    }
++
++    @GetMapping("/campanhas/paradas")
++    public List<CampanhaParada> campanhasParadas(@RequestParam(required = false) Integer dias) {
++        return service.campanhasParadas(dias);
++    }
++
++    @GetMapping("/campanhas/{idCampanha}/personagens-assiduos")
++    public List<PersonagemAssiduo> personagensAssiduos(@PathVariable Long idCampanha) {
++        return service.personagensEmTodasAsSessoes(idCampanha);
++    }
++
++    @GetMapping("/usuarios/{idUsuario}/inventario")
++    public List<InventarioPersonagem> inventario(@PathVariable Long idUsuario) {
++        return service.inventarioDoUsuario(idUsuario);
++    }
++
++    @GetMapping("/usuarios/mestres-e-jogadores")
++    public List<MestreEJogador> mestresEJogadores() {
++        return service.mestresEJogadores();
++    }
++
++    @GetMapping("/itens/ranking")
++    public List<ItemRanking> itensMaisPossuidos(@RequestParam(required = false) Integer limite) {
++        return service.itensMaisPossuidos(limite);
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/controller/SessaoController.java b/src/main/java/com/projectBD/demo/controller/SessaoController.java
+index be60a8e..9a378c0 100644
+--- a/src/main/java/com/projectBD/demo/controller/SessaoController.java
++++ b/src/main/java/com/projectBD/demo/controller/SessaoController.java
+@@ -1,5 +1,6 @@
+ package com.projectBD.demo.controller;
+ 
++import com.projectBD.demo.dto.Operacoes.RenumeracaoSessoes;
+ import com.projectBD.demo.entity.Personagem;
+ import com.projectBD.demo.entity.PersonagemSessao;
+ import com.projectBD.demo.entity.Sessao;
+@@ -41,6 +42,11 @@ public class SessaoController {
+         return service.criar(idCampanha, sessao);
+     }
+ 
++    @PostMapping("/renumerar")
++    public RenumeracaoSessoes renumerar(@PathVariable Long idCampanha) {
++        return service.renumerar(idCampanha);
++    }
++
+     @PutMapping("/{numeroSessao}")
+     public Sessao atualizar(@PathVariable Long idCampanha, @PathVariable Long numeroSessao, @RequestBody Sessao sessao) {
+         return service.atualizar(idCampanha, numeroSessao, sessao);
+diff --git a/src/main/java/com/projectBD/demo/controller/Uploads.java b/src/main/java/com/projectBD/demo/controller/Uploads.java
+new file mode 100644
+index 0000000..c43371c
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/controller/Uploads.java
+@@ -0,0 +1,23 @@
++package com.projectBD.demo.controller;
++
++import org.springframework.web.multipart.MultipartFile;
++
++import java.io.IOException;
++import java.io.UncheckedIOException;
++
++final class Uploads {
++
++    private Uploads() {
++    }
++
++    static byte[] bytes(MultipartFile arquivo) {
++        if (arquivo == null || arquivo.isEmpty()) {
++            throw new IllegalArgumentException("Envie o arquivo no campo 'arquivo' (multipart/form-data)");
++        }
++        try {
++            return arquivo.getBytes();
++        } catch (IOException e) {
++            throw new UncheckedIOException("Falha ao ler o arquivo enviado", e);
++        }
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/dao/ArquivoDao.java b/src/main/java/com/projectBD/demo/dao/ArquivoDao.java
+new file mode 100644
+index 0000000..a2d949f
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/dao/ArquivoDao.java
+@@ -0,0 +1,114 @@
++package com.projectBD.demo.dao;
++
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Repository;
++
++import java.sql.Connection;
++import java.sql.ResultSet;
++import java.sql.SQLException;
++import java.util.Objects;
++import java.util.Optional;
++import javax.sql.DataSource;
++
++/**
++ * Leitura e gravacao das colunas binarias (imagens e fichas), separadas do
++ * restante do registro para que listagens e JSON nao carreguem os arquivos.
++ *
++ * Os nomes de tabela/coluna vem exclusivamente do enum {@link Alvo} (nunca da
++ * requisicao), entao a montagem do SQL abaixo nao e vulneravel a injection.
++ */
++@Repository
++public class ArquivoDao {
++
++    public enum Alvo {
++        PERSONAGEM_IMAGEM("PERSONAGEM", "imagem", true, "id_personagem"),
++        NPC_IMAGEM("NPC", "imagem", true, "id_npc"),
++        MONSTRO_IMAGEM("MONSTRO", "imagem", true, "id_monstro"),
++        CENARIO_IMAGEM("CENARIO", "imagem", true, "id_cenario"),
++        ITEM_IMAGEM("ITEM", "imagem", true, "id_item"),
++
++        // Ficha de uma entidade em um sistema de regras (tabelas SISTEMA_*): chaves = (entidade, sistema)
++        PERSONAGEM_FICHA("SISTEMA_PERSONAGEM", "ficha_arquivo", true, "id_personagem", "id_sistema"),
++        NPC_FICHA("SISTEMA_NPC", "ficha_arquivo", true, "id_npc", "id_sistema"),
++        MONSTRO_FICHA("SISTEMA_MONSTRO", "ficha_arquivo", true, "id_monstro", "id_sistema"),
++        ITEM_FICHA("SISTEMA_ITEM", "ficha_arquivo", true, "id_item", "id_sistema"),
++
++        // Template de ficha de um sistema: chaves = (sistema, numero) e a coluna e NOT NULL
++        FICHA_TEMPLATE("FICHAS_TEMPLATE", "ficha_arquivo", false, "id_sistema", "numero_ficha");
++
++        private final String tabela;
++        private final String coluna;
++        private final boolean anulavel;
++        private final String[] colunasChave;
++
++        Alvo(String tabela, String coluna, boolean anulavel, String... colunasChave) {
++            this.tabela = tabela;
++            this.coluna = coluna;
++            this.anulavel = anulavel;
++            this.colunasChave = colunasChave;
++        }
++    }
++
++    @Autowired
++    private DataSource dataSource;
++
++    /** Vazio se o registro nao existe ou se a coluna esta NULL. */
++    public Optional<byte[]> ler(Alvo alvo, Long... chaves) {
++        Objects.requireNonNull(alvo, "alvo");
++        String sql = "SELECT " + alvo.coluna + " FROM " + alvo.tabela + " WHERE " + condicao(alvo);
++
++        try (Connection conn = dataSource.getConnection();
++             NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sql)) {
++
++            definirChaves(ps, alvo, chaves);
++            try (ResultSet rs = ps.executeQuery()) {
++                return rs.next() ? Optional.ofNullable(rs.getBytes(1)) : Optional.empty();
++            }
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao ler " + alvo + " " + java.util.Arrays.toString(chaves), e);
++        }
++    }
++
++    /**
++     * Grava o conteudo (ou NULL, para remover) no registro existente.
++     *
++     * @return false se o registro nao existe
++     */
++    public boolean gravar(Alvo alvo, byte[] conteudo, Long... chaves) {
++        Objects.requireNonNull(alvo, "alvo");
++        if (conteudo == null && !alvo.anulavel) {
++            throw new IllegalArgumentException("Este arquivo e obrigatorio e nao pode ser removido");
++        }
++        String sql = "UPDATE " + alvo.tabela + " SET " + alvo.coluna + " = :conteudo WHERE " + condicao(alvo);
++
++        try (Connection conn = dataSource.getConnection();
++             NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sql)) {
++
++            ps.setParam("conteudo", conteudo);
++            definirChaves(ps, alvo, chaves);
++            return ps.executeUpdate() > 0;
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao gravar " + alvo + " " + java.util.Arrays.toString(chaves), e);
++        }
++    }
++
++    private static String condicao(Alvo alvo) {
++        StringBuilder condicao = new StringBuilder();
++        for (int i = 0; i < alvo.colunasChave.length; i++) {
++            if (i > 0) {
++                condicao.append(" AND ");
++            }
++            condicao.append(alvo.colunasChave[i]).append(" = :c").append(i);
++        }
++        return condicao.toString();
++    }
++
++    private static void definirChaves(NamedPreparedStatement ps, Alvo alvo, Long[] chaves) throws SQLException {
++        if (chaves == null || chaves.length != alvo.colunasChave.length) {
++            throw new IllegalArgumentException(alvo + " exige " + alvo.colunasChave.length + " chave(s)");
++        }
++        for (int i = 0; i < chaves.length; i++) {
++            ps.setParam("c" + i, Objects.requireNonNull(chaves[i], "chave"));
++        }
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/dao/CampanhaDao.java b/src/main/java/com/projectBD/demo/dao/CampanhaDao.java
+index 3b7e2cc..18d005d 100644
+--- a/src/main/java/com/projectBD/demo/dao/CampanhaDao.java
++++ b/src/main/java/com/projectBD/demo/dao/CampanhaDao.java
+@@ -14,9 +14,11 @@ import com.projectBD.demo.entity.enums.StatusCampanhaNPC;
+ import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.stereotype.Repository;
+ 
++import java.sql.CallableStatement;
+ import java.sql.Connection;
+ import java.sql.ResultSet;
+ import java.sql.SQLException;
++import java.sql.Types;
+ import java.time.LocalDateTime;
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -61,6 +63,16 @@ public class CampanhaDao {
+              WHERE id_campanha = :idCampanha
+             """;
+ 
++    private static final String INSERT_VINCULO_NPC = """
++            INSERT INTO CAMPANHA_NPC (id_campanha, id_npc)
++            VALUES (:idCampanha, :idOutro)
++            """;
++
++    private static final String INSERT_VINCULO_CENARIO = """
++            INSERT INTO CAMPANHA_CENARIO (id_campanha, id_cenario)
++            VALUES (:idCampanha, :idOutro)
++            """;
++
+     @Autowired
+     private DataSource dataSource;
+ 
+@@ -100,6 +112,77 @@ public class CampanhaDao {
+                 () -> new DaoException("CAMPANHA inserido nao foi encontrado: id=" + id));
+     }
+ 
++    /**
++     * Cria a campanha e vincula NPCs e cenarios em UMA transacao: se algum id nao existir
++     * (violacao de chave estrangeira), a propria campanha tambem e desfeita.
++     */
++    public Campanha criarCompleta(Campanha campanha, List<Long> idsNpcs, List<Long> idsCenarios) {
++        Objects.requireNonNull(campanha, "campanha");
++        Objects.requireNonNull(idsNpcs, "idsNpcs");
++        Objects.requireNonNull(idsCenarios, "idsCenarios");
++
++        long id;
++        try {
++            id = TransacaoJdbc.executar(dataSource, conn -> {
++                long idCampanha;
++                try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, INSERT, "id_campanha")) {
++                    ps.setParam("idMestre", campanha.getMestre().getIdUsuario());
++                    ps.setParam("idSistema", campanha.getSistema().getIdSistema());
++                    ps.setParam("nome", campanha.getNome());
++                    ps.setParam("descricao", campanha.getDescricao());
++                    ps.setParam("historia", campanha.getHistoria());
++                    ps.setParam("status", campanha.getStatus());
++                    ps.setParam("finishedAt", campanha.getFinishedAt());
++                    ps.executeUpdate();
++
++                    try (ResultSet chaves = ps.getGeneratedKeys()) {
++                        if (!chaves.next()) {
++                            throw new DaoException("O banco nao retornou o id gerado de CAMPANHA");
++                        }
++                        idCampanha = chaves.getLong(1);
++                    }
++                }
++
++                for (Long idNpc : idsNpcs) {
++                    vincular(conn, INSERT_VINCULO_NPC, idCampanha, idNpc);
++                }
++                for (Long idCenario : idsCenarios) {
++                    vincular(conn, INSERT_VINCULO_CENARIO, idCampanha, idCenario);
++                }
++                return idCampanha;
++            });
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao criar CAMPANHA completa", e);
++        }
++
++        return buscarPorId(id).orElseThrow(
++                () -> new DaoException("CAMPANHA inserido nao foi encontrado: id=" + id));
++    }
++
++    private static void vincular(Connection conn, String sql, long idCampanha, Long idOutro) throws SQLException {
++        try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sql)) {
++            ps.setParam("idCampanha", idCampanha);
++            ps.setParam("idOutro", idOutro);
++            ps.executeUpdate();
++        }
++    }
++
++    /** Chama a stored procedure sp_encerrar_campanha; devolve quantas sessoes em aberto foram encerradas. */
++    public int encerrar(Long idCampanha) {
++        Objects.requireNonNull(idCampanha, "idCampanha");
++
++        try (Connection conn = dataSource.getConnection();
++             CallableStatement cs = conn.prepareCall("{CALL sp_encerrar_campanha(?, ?)}")) {
++
++            cs.setLong(1, idCampanha);
++            cs.registerOutParameter(2, Types.INTEGER);
++            cs.execute();
++            return cs.getInt(2);
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao encerrar CAMPANHA id=" + idCampanha, e);
++        }
++    }
++
+     public Optional<Campanha> buscarPorId(Long idCampanha) {
+         Objects.requireNonNull(idCampanha, "idCampanha");
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/CenarioDao.java b/src/main/java/com/projectBD/demo/dao/CenarioDao.java
+index 6efb584..167a209 100644
+--- a/src/main/java/com/projectBD/demo/dao/CenarioDao.java
++++ b/src/main/java/com/projectBD/demo/dao/CenarioDao.java
+@@ -38,7 +38,7 @@ public class CenarioDao {
+ 
+     private static final String UPDATE = """
+             UPDATE CENARIO
+-               SET nome = :nome, descricao = :descricao, imagem = :imagem
++               SET nome = :nome, descricao = :descricao, imagem = COALESCE(:imagem, imagem)
+              WHERE id_cenario = :idCenario
+             """;
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/FichasTemplateDao.java b/src/main/java/com/projectBD/demo/dao/FichasTemplateDao.java
+index a9ffee1..2a6801a 100644
+--- a/src/main/java/com/projectBD/demo/dao/FichasTemplateDao.java
++++ b/src/main/java/com/projectBD/demo/dao/FichasTemplateDao.java
+@@ -51,7 +51,7 @@ public class FichasTemplateDao {
+ 
+     private static final String UPDATE = """
+             UPDATE FICHAS_TEMPLATE
+-               SET ficha_arquivo = :fichaArquivo, tipo = :tipo
++               SET ficha_arquivo = COALESCE(:fichaArquivo, ficha_arquivo), tipo = :tipo
+              WHERE numero_ficha = :numeroFicha AND id_sistema = :idSistema
+             """;
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/ItemDao.java b/src/main/java/com/projectBD/demo/dao/ItemDao.java
+index 6a4a571..cd39e14 100644
+--- a/src/main/java/com/projectBD/demo/dao/ItemDao.java
++++ b/src/main/java/com/projectBD/demo/dao/ItemDao.java
+@@ -44,7 +44,7 @@ public class ItemDao {
+     private static final String UPDATE = """
+             UPDATE ITEM
+                SET nome = :nome, descricao = :descricao, historia = :historia,
+-                   imagem = :imagem
++                   imagem = COALESCE(:imagem, imagem)
+              WHERE id_item = :idItem
+             """;
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/MonstroDao.java b/src/main/java/com/projectBD/demo/dao/MonstroDao.java
+index c248cb2..5996840 100644
+--- a/src/main/java/com/projectBD/demo/dao/MonstroDao.java
++++ b/src/main/java/com/projectBD/demo/dao/MonstroDao.java
+@@ -39,7 +39,7 @@ public class MonstroDao {
+     private static final String UPDATE = """
+             UPDATE MONSTRO
+                SET nome = :nome, descricao = :descricao, historia = :historia,
+-                   imagem = :imagem
++                   imagem = COALESCE(:imagem, imagem)
+              WHERE id_monstro = :idMonstro
+             """;
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/NPCDao.java b/src/main/java/com/projectBD/demo/dao/NPCDao.java
+index 2f8e617..f0eb6f9 100644
+--- a/src/main/java/com/projectBD/demo/dao/NPCDao.java
++++ b/src/main/java/com/projectBD/demo/dao/NPCDao.java
+@@ -43,7 +43,7 @@ public class NPCDao {
+     private static final String UPDATE = """
+             UPDATE NPC
+                SET nome = :nome, descricao = :descricao, historia = :historia,
+-                   imagem = :imagem
++                   imagem = COALESCE(:imagem, imagem)
+              WHERE id_npc = :idNpc
+             """;
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/PersonagemDao.java b/src/main/java/com/projectBD/demo/dao/PersonagemDao.java
+index 0093bc3..2301b04 100644
+--- a/src/main/java/com/projectBD/demo/dao/PersonagemDao.java
++++ b/src/main/java/com/projectBD/demo/dao/PersonagemDao.java
+@@ -49,7 +49,7 @@ public class PersonagemDao {
+     private static final String UPDATE = """
+             UPDATE PERSONAGEM
+                SET id_usuario = :idUsuario, nome = :nome, status = :status,
+-                   imagem = :imagem
++                   imagem = COALESCE(:imagem, imagem)
+              WHERE id_personagem = :idPersonagem
+             """;
+ 
+@@ -181,6 +181,10 @@ public class PersonagemDao {
+         return personagemItemDao.deletar(new PersonagemItemPK(idPersonagem, idItem));
+     }
+ 
++    public PersonagemItem transferirItem(Long idOrigem, Long idDestino, Long idItem, long quantidade) {
++        return personagemItemDao.transferir(idOrigem, idDestino, idItem, quantidade);
++    }
++
+     public List<Sistema> buscarSistemas(Long idPersonagem) {
+         Objects.requireNonNull(idPersonagem, "idPersonagem");
+         return sistemaPersonagemDao.listarSistemasPorPersonagem(idPersonagem);
+diff --git a/src/main/java/com/projectBD/demo/dao/PersonagemItemDao.java b/src/main/java/com/projectBD/demo/dao/PersonagemItemDao.java
+index f69528d..11b921d 100644
+--- a/src/main/java/com/projectBD/demo/dao/PersonagemItemDao.java
++++ b/src/main/java/com/projectBD/demo/dao/PersonagemItemDao.java
+@@ -57,6 +57,25 @@ class PersonagemItemDao {
+              WHERE id_personagem = :idPersonagem AND id_item = :idItem
+             """;
+ 
++    private static final String SELECT_QUANTIDADE_TRAVANDO = """
++            SELECT quantidade
++              FROM PERSONAGEM_ITEM
++             WHERE id_personagem = :idPersonagem AND id_item = :idItem
++               FOR UPDATE
++            """;
++
++    private static final String SUBTRAIR = """
++            UPDATE PERSONAGEM_ITEM
++               SET quantidade = quantidade - :quantidade
++             WHERE id_personagem = :idPersonagem AND id_item = :idItem
++            """;
++
++    private static final String SOMAR_OU_CRIAR = """
++            INSERT INTO PERSONAGEM_ITEM (id_personagem, id_item, quantidade)
++            VALUES (:idPersonagem, :idItem, :quantidade)
++            ON DUPLICATE KEY UPDATE quantidade = quantidade + :quantidade
++            """;
++
+     @Autowired
+     private DataSource dataSource;
+ 
+@@ -95,6 +114,62 @@ class PersonagemItemDao {
+         }
+     }
+ 
++    /**
++     * Move {@code quantidade} unidades do item de um personagem para outro em UMA transacao:
++     * trava a linha de origem (SELECT ... FOR UPDATE), confere o saldo, debita a origem e
++     * credita o destino. Se qualquer passo falhar (saldo insuficiente, destino inexistente...),
++     * o rollback desfaz tudo e nenhum dos dois inventarios muda.
++     */
++    PersonagemItem transferir(Long idOrigem, Long idDestino, Long idItem, long quantidade) {
++        Objects.requireNonNull(idOrigem, "idOrigem");
++        Objects.requireNonNull(idDestino, "idDestino");
++        Objects.requireNonNull(idItem, "idItem");
++
++        try {
++            TransacaoJdbc.executar(dataSource, conn -> {
++                long disponivel = quantidadeTravada(conn, idOrigem, idItem);
++                if (disponivel < quantidade) {
++                    throw new IllegalArgumentException("Quantidade insuficiente: o personagem " + idOrigem
++                            + " possui " + disponivel + " do item " + idItem);
++                }
++
++                String sqlOrigem = disponivel == quantidade ? DELETE : SUBTRAIR;
++                try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sqlOrigem)) {
++                    ps.setParam("idPersonagem", idOrigem);
++                    ps.setParam("idItem", idItem);
++                    if (disponivel != quantidade) {
++                        ps.setParam("quantidade", quantidade);
++                    }
++                    ps.executeUpdate();
++                }
++
++                try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, SOMAR_OU_CRIAR)) {
++                    ps.setParam("idPersonagem", idDestino);
++                    ps.setParam("idItem", idItem);
++                    ps.setParam("quantidade", quantidade);
++                    ps.executeUpdate();
++                }
++                return null;
++            });
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao transferir ITEM " + idItem + " de " + idOrigem + " para " + idDestino, e);
++        }
++
++        PersonagemItemPK pk = new PersonagemItemPK(idDestino, idItem);
++        return buscarPorId(pk).orElseThrow(
++                () -> new DaoException("PERSONAGEM_ITEM transferido nao foi encontrado: " + pk));
++    }
++
++    private static long quantidadeTravada(Connection conn, Long idPersonagem, Long idItem) throws SQLException {
++        try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, SELECT_QUANTIDADE_TRAVANDO)) {
++            ps.setParam("idPersonagem", idPersonagem);
++            ps.setParam("idItem", idItem);
++            try (ResultSet rs = ps.executeQuery()) {
++                return rs.next() ? rs.getLong(1) : 0L;
++            }
++        }
++    }
++
+     List<Item> listarItensPorPersonagem(Long idPersonagem) {
+         Objects.requireNonNull(idPersonagem, "idPersonagem");
+ 
+diff --git a/src/main/java/com/projectBD/demo/dao/RelatorioDao.java b/src/main/java/com/projectBD/demo/dao/RelatorioDao.java
+new file mode 100644
+index 0000000..ba8f2bf
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/dao/RelatorioDao.java
+@@ -0,0 +1,195 @@
++package com.projectBD.demo.dao;
++
++import com.projectBD.demo.dto.Relatorios.CampanhaParada;
++import com.projectBD.demo.dto.Relatorios.InventarioPersonagem;
++import com.projectBD.demo.dto.Relatorios.ItemRanking;
++import com.projectBD.demo.dto.Relatorios.MestreEJogador;
++import com.projectBD.demo.dto.Relatorios.PersonagemAssiduo;
++import com.projectBD.demo.dto.Relatorios.ResumoCampanha;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Repository;
++
++import java.sql.Connection;
++import java.sql.ResultSet;
++import java.sql.SQLException;
++import java.time.LocalDateTime;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Objects;
++import javax.sql.DataSource;
++
++/** Consultas de leitura que combinam varias tabelas (nao sao CRUD de uma entidade). */
++@Repository
++public class RelatorioDao {
++
++    // Usa a view v_resumo_campanha (02_views_procedures.sql).
++    private static final String RESUMO_CAMPANHAS = """
++            SELECT id_campanha, nome, status, nome_mestre, nome_sistema, total_sessoes,
++                   total_personagens, total_npcs, total_cenarios, ultima_sessao
++              FROM v_resumo_campanha
++             ORDER BY id_campanha
++            """;
++
++    // LEFT JOIN + GROUP BY: personagens sem item tambem aparecem (com 0).
++    private static final String INVENTARIO_DO_USUARIO = """
++            SELECT p.id_personagem, p.nome, p.status,
++                   COUNT(pit.id_item) AS tipos_de_item,
++                   COALESCE(SUM(pit.quantidade), 0) AS total_itens
++              FROM PERSONAGEM p
++              LEFT JOIN PERSONAGEM_ITEM pit ON pit.id_personagem = p.id_personagem
++             WHERE p.id_usuario = :idUsuario
++             GROUP BY p.id_personagem, p.nome, p.status
++             ORDER BY total_itens DESC, p.nome
++            """;
++
++    private static final String ITENS_MAIS_POSSUIDOS = """
++            SELECT i.id_item, i.nome,
++                   COUNT(pit.id_personagem) AS personagens,
++                   SUM(pit.quantidade) AS quantidade_total
++              FROM ITEM i
++              JOIN PERSONAGEM_ITEM pit ON pit.id_item = i.id_item
++             GROUP BY i.id_item, i.nome
++             ORDER BY quantidade_total DESC, i.nome
++             LIMIT :limite
++            """;
++
++    // Divisao relacional: personagens para os quais NAO existe sessao da campanha em que faltaram.
++    // O primeiro EXISTS evita listar todo mundo quando a campanha ainda nao tem sessoes.
++    private static final String PERSONAGENS_EM_TODAS_AS_SESSOES = """
++            SELECT p.id_personagem, p.nome
++              FROM PERSONAGEM p
++             WHERE EXISTS (SELECT 1
++                             FROM SESSAO s0
++                            WHERE s0.id_campanha = :idCampanha)
++               AND NOT EXISTS (SELECT 1
++                                 FROM SESSAO s
++                                WHERE s.id_campanha = :idCampanha
++                                  AND NOT EXISTS (SELECT 1
++                                                    FROM PERSONAGEM_SESSAO ps
++                                                   WHERE ps.id_personagem = p.id_personagem
++                                                     AND ps.id_campanha = s.id_campanha
++                                                     AND ps.numero_sessao = s.numero_sessao))
++             ORDER BY p.nome
++            """;
++
++    // Campanhas ativas sem nenhuma sessao ou cuja ultima sessao e anterior a :corte.
++    private static final String CAMPANHAS_PARADAS = """
++            SELECT c.id_campanha, c.nome, MAX(s.data_hora) AS ultima_sessao
++              FROM CAMPANHA c
++              LEFT JOIN SESSAO s ON s.id_campanha = c.id_campanha
++             WHERE c.status = 'ATIVA'
++             GROUP BY c.id_campanha, c.nome
++            HAVING MAX(s.data_hora) IS NULL OR MAX(s.data_hora) < :corte
++             ORDER BY ultima_sessao, c.nome
++            """;
++
++    // Usuarios que sao mestres de alguma campanha E donos de algum personagem.
++    private static final String MESTRES_E_JOGADORES = """
++            SELECT u.id_usuario, u.nome,
++                   (SELECT COUNT(*)
++                      FROM CAMPANHA c
++                     WHERE c.id_mestre = u.id_usuario) AS campanhas_como_mestre,
++                   (SELECT COUNT(*)
++                      FROM PERSONAGEM p
++                     WHERE p.id_usuario = u.id_usuario) AS personagens
++              FROM USUARIO u
++             WHERE EXISTS (SELECT 1 FROM CAMPANHA c WHERE c.id_mestre = u.id_usuario)
++               AND EXISTS (SELECT 1 FROM PERSONAGEM p WHERE p.id_usuario = u.id_usuario)
++             ORDER BY u.nome
++            """;
++
++    @FunctionalInterface
++    private interface Mapeador<T> {
++        T mapear(ResultSet rs) throws SQLException;
++    }
++
++    @Autowired
++    private DataSource dataSource;
++
++    public List<ResumoCampanha> resumoDasCampanhas() {
++        return consultar(RESUMO_CAMPANHAS, "resumo das campanhas", RelatorioDao::mapearResumo);
++    }
++
++    public List<InventarioPersonagem> inventarioDoUsuario(Long idUsuario) {
++        Objects.requireNonNull(idUsuario, "idUsuario");
++        return consultar(INVENTARIO_DO_USUARIO, "inventario do usuario " + idUsuario,
++                RelatorioDao::mapearInventario, "idUsuario", idUsuario);
++    }
++
++    public List<ItemRanking> itensMaisPossuidos(int limite) {
++        return consultar(ITENS_MAIS_POSSUIDOS, "ranking de itens",
++                RelatorioDao::mapearItemRanking, "limite", limite);
++    }
++
++    public List<PersonagemAssiduo> personagensEmTodasAsSessoes(Long idCampanha) {
++        Objects.requireNonNull(idCampanha, "idCampanha");
++        return consultar(PERSONAGENS_EM_TODAS_AS_SESSOES, "personagens assiduos da campanha " + idCampanha,
++                rs -> new PersonagemAssiduo(rs.getLong("id_personagem"), rs.getString("nome")),
++                "idCampanha", idCampanha);
++    }
++
++    public List<CampanhaParada> campanhasParadas(LocalDateTime corte) {
++        Objects.requireNonNull(corte, "corte");
++        return consultar(CAMPANHAS_PARADAS, "campanhas paradas",
++                rs -> new CampanhaParada(rs.getLong("id_campanha"), rs.getString("nome"),
++                        rs.getObject("ultima_sessao", LocalDateTime.class)),
++                "corte", corte);
++    }
++
++    public List<MestreEJogador> mestresEJogadores() {
++        return consultar(MESTRES_E_JOGADORES, "usuarios mestres e jogadores",
++                rs -> new MestreEJogador(rs.getLong("id_usuario"), rs.getString("nome"),
++                        rs.getLong("campanhas_como_mestre"), rs.getLong("personagens")));
++    }
++
++    /** parametros: pares nome, valor (ex.: "idUsuario", 3L). */
++    private <T> List<T> consultar(String sql, String descricao, Mapeador<T> mapeador, Object... parametros) {
++        try (Connection conn = dataSource.getConnection();
++             NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sql)) {
++
++            for (int i = 0; i < parametros.length; i += 2) {
++                ps.setParam((String) parametros[i], parametros[i + 1]);
++            }
++            try (ResultSet rs = ps.executeQuery()) {
++                List<T> resultado = new ArrayList<>();
++                while (rs.next()) {
++                    resultado.add(mapeador.mapear(rs));
++                }
++                return resultado;
++            }
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao consultar " + descricao, e);
++        }
++    }
++
++    private static ResumoCampanha mapearResumo(ResultSet rs) throws SQLException {
++        return new ResumoCampanha(
++                rs.getLong("id_campanha"),
++                rs.getString("nome"),
++                rs.getString("status"),
++                rs.getString("nome_mestre"),
++                rs.getString("nome_sistema"),
++                rs.getLong("total_sessoes"),
++                rs.getLong("total_personagens"),
++                rs.getLong("total_npcs"),
++                rs.getLong("total_cenarios"),
++                rs.getObject("ultima_sessao", LocalDateTime.class));
++    }
++
++    private static InventarioPersonagem mapearInventario(ResultSet rs) throws SQLException {
++        return new InventarioPersonagem(
++                rs.getLong("id_personagem"),
++                rs.getString("nome"),
++                rs.getString("status"),
++                rs.getLong("tipos_de_item"),
++                rs.getLong("total_itens"));
++    }
++
++    private static ItemRanking mapearItemRanking(ResultSet rs) throws SQLException {
++        return new ItemRanking(
++                rs.getLong("id_item"),
++                rs.getString("nome"),
++                rs.getLong("personagens"),
++                rs.getLong("quantidade_total"));
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/dao/SessaoDao.java b/src/main/java/com/projectBD/demo/dao/SessaoDao.java
+index 90f183c..733626d 100644
+--- a/src/main/java/com/projectBD/demo/dao/SessaoDao.java
++++ b/src/main/java/com/projectBD/demo/dao/SessaoDao.java
+@@ -9,9 +9,11 @@ import com.projectBD.demo.entity.Sessao.SessaoPK;
+ import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.stereotype.Repository;
+ 
++import java.sql.CallableStatement;
+ import java.sql.Connection;
+ import java.sql.ResultSet;
+ import java.sql.SQLException;
++import java.sql.Types;
+ import java.time.LocalDateTime;
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -194,6 +196,25 @@ public class SessaoDao {
+         }
+     }
+ 
++    /**
++     * Chama a stored procedure sp_renumerar_sessoes (usa um CURSOR): elimina os buracos da
++     * numeracao das sessoes da campanha. Devolve o total de sessoes.
++     */
++    public int renumerar(Long idCampanha) {
++        Objects.requireNonNull(idCampanha, "idCampanha");
++
++        try (Connection conn = dataSource.getConnection();
++             CallableStatement cs = conn.prepareCall("{CALL sp_renumerar_sessoes(?, ?)}")) {
++
++            cs.setLong(1, idCampanha);
++            cs.registerOutParameter(2, Types.INTEGER);
++            cs.execute();
++            return cs.getInt(2);
++        } catch (SQLException e) {
++            throw new DaoException("Erro ao renumerar SESSAO de CAMPANHA " + idCampanha, e);
++        }
++    }
++
+     public List<Personagem> buscarPersonagens(SessaoPK pk) {
+         Objects.requireNonNull(pk, "pk");
+         return personagemSessaoDao.listarPersonagensPorSessao(pk.getIdCampanha(), pk.getNumeroSessao());
+diff --git a/src/main/java/com/projectBD/demo/dao/TransacaoJdbc.java b/src/main/java/com/projectBD/demo/dao/TransacaoJdbc.java
+new file mode 100644
+index 0000000..100b89a
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/dao/TransacaoJdbc.java
+@@ -0,0 +1,42 @@
++package com.projectBD.demo.dao;
++
++import java.sql.Connection;
++import java.sql.SQLException;
++import javax.sql.DataSource;
++
++/**
++ * Executa um bloco de operacoes JDBC em uma unica transacao: todas as
++ * instrucoes usam a mesma conexao e sao confirmadas juntas (commit) ou
++ * desfeitas juntas (rollback) se qualquer uma falhar.
++ */
++final class TransacaoJdbc {
++
++    @FunctionalInterface
++    interface Corpo<T> {
++        T executar(Connection conn) throws SQLException;
++    }
++
++    private TransacaoJdbc() {
++    }
++
++    static <T> T executar(DataSource dataSource, Corpo<T> corpo) throws SQLException {
++        try (Connection conn = dataSource.getConnection()) {
++            boolean autoCommitOriginal = conn.getAutoCommit();
++            conn.setAutoCommit(false);
++            try {
++                T resultado = corpo.executar(conn);
++                conn.commit();
++                return resultado;
++            } catch (SQLException | RuntimeException e) {
++                try {
++                    conn.rollback();
++                } catch (SQLException falhaNoRollback) {
++                    e.addSuppressed(falhaNoRollback);
++                }
++                throw e;
++            } finally {
++                conn.setAutoCommit(autoCommitOriginal);
++            }
++        }
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/dto/Arquivo.java b/src/main/java/com/projectBD/demo/dto/Arquivo.java
+new file mode 100644
+index 0000000..9bdae74
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/dto/Arquivo.java
+@@ -0,0 +1,5 @@
++package com.projectBD.demo.dto;
++
++/** Conteudo binario (imagem ou ficha) e o tipo detectado, pronto para ser servido. */
++public record Arquivo(byte[] conteudo, String contentType) {
++}
+diff --git a/src/main/java/com/projectBD/demo/dto/Operacoes.java b/src/main/java/com/projectBD/demo/dto/Operacoes.java
+new file mode 100644
+index 0000000..d3e498a
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/dto/Operacoes.java
+@@ -0,0 +1,22 @@
++package com.projectBD.demo.dto;
++
++import com.projectBD.demo.entity.Campanha;
++
++import java.util.List;
++
++/** Corpos de requisicao e respostas das operacoes que vao alem do CRUD. */
++public final class Operacoes {
++
++    private Operacoes() {
++    }
++
++    /** Cria a campanha e ja vincula NPCs e cenarios, tudo em uma transacao. */
++    public record CampanhaCompletaRequest(Campanha campanha, List<Long> idsNpcs, List<Long> idsCenarios) {
++    }
++
++    public record EncerramentoCampanha(Campanha campanha, int sessoesEncerradas) {
++    }
++
++    public record RenumeracaoSessoes(Long idCampanha, int totalSessoes) {
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/dto/Relatorios.java b/src/main/java/com/projectBD/demo/dto/Relatorios.java
+new file mode 100644
+index 0000000..75af466
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/dto/Relatorios.java
+@@ -0,0 +1,31 @@
++package com.projectBD.demo.dto;
++
++import java.time.LocalDateTime;
++
++/** Linhas devolvidas pelas consultas de /relatorios (nao sao entidades). */
++public final class Relatorios {
++
++    private Relatorios() {
++    }
++
++    public record ResumoCampanha(Long idCampanha, String nome, String status, String nomeMestre,
++                                 String nomeSistema, long totalSessoes, long totalPersonagens,
++                                 long totalNpcs, long totalCenarios, LocalDateTime ultimaSessao) {
++    }
++
++    public record InventarioPersonagem(Long idPersonagem, String nome, String status,
++                                       long tiposDeItem, long totalItens) {
++    }
++
++    public record ItemRanking(Long idItem, String nome, long personagens, long quantidadeTotal) {
++    }
++
++    public record PersonagemAssiduo(Long idPersonagem, String nome) {
++    }
++
++    public record CampanhaParada(Long idCampanha, String nome, LocalDateTime ultimaSessao) {
++    }
++
++    public record MestreEJogador(Long idUsuario, String nome, long campanhasComoMestre, long personagens) {
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/entity/Cenario.java b/src/main/java/com/projectBD/demo/entity/Cenario.java
+index 6cd1249..b48ec64 100644
+--- a/src/main/java/com/projectBD/demo/entity/Cenario.java
++++ b/src/main/java/com/projectBD/demo/entity/Cenario.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+@@ -31,10 +33,17 @@ public class Cenario {
+     @Column(name = "descricao", nullable = false, columnDefinition = "TEXT")
+     private String descricao;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
++    @JsonIgnore
+     @Lob
+     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
+     private byte[] imagem;
+ 
++    @JsonProperty("temImagem")
++    public boolean temImagem() {
++        return imagem != null && imagem.length > 0;
++    }
++
+     public static Cenario ref(Long idCenario) {
+         Cenario cenario = new Cenario();
+         cenario.setIdCenario(idCenario);
+diff --git a/src/main/java/com/projectBD/demo/entity/FichasTemplate.java b/src/main/java/com/projectBD/demo/entity/FichasTemplate.java
+index 4fd5927..d9ca309 100644
+--- a/src/main/java/com/projectBD/demo/entity/FichasTemplate.java
++++ b/src/main/java/com/projectBD/demo/entity/FichasTemplate.java
+@@ -1,6 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
+ import com.projectBD.demo.entity.enums.TipoFicha;
++import com.fasterxml.jackson.annotation.JsonIgnore;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Embeddable;
+ import jakarta.persistence.EmbeddedId;
+@@ -37,8 +38,10 @@ public class FichasTemplate {
+     @JoinColumn(name = "id_sistema")
+     private Sistema sistema;
+ 
++    // O binario nao vai no JSON: GET /sistemas/{idSistema}/fichas/{numeroFicha}/arquivo devolve os bytes.
++    @JsonIgnore
+     @Lob
+-    @Column(name = "ficha_arquivo", nullable = false, columnDefinition = "BLOB")
++    @Column(name = "ficha_arquivo", nullable = false, columnDefinition = "MEDIUMBLOB")
+     private byte[] fichaArquivo;
+ 
+     // TODO: validar se precisa de um conversor
+diff --git a/src/main/java/com/projectBD/demo/entity/Item.java b/src/main/java/com/projectBD/demo/entity/Item.java
+index ffce849..486a7e2 100644
+--- a/src/main/java/com/projectBD/demo/entity/Item.java
++++ b/src/main/java/com/projectBD/demo/entity/Item.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+@@ -34,10 +36,17 @@ public class Item {
+     @Column(name = "historia", columnDefinition = "MEDIUMTEXT")
+     private String historia;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
++    @JsonIgnore
+     @Lob
+     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
+     private byte[] imagem;
+ 
++    @JsonProperty("temImagem")
++    public boolean temImagem() {
++        return imagem != null && imagem.length > 0;
++    }
++
+     public static Item ref(Long idItem) {
+         Item item = new Item();
+         item.setIdItem(idItem);
+diff --git a/src/main/java/com/projectBD/demo/entity/Monstro.java b/src/main/java/com/projectBD/demo/entity/Monstro.java
+index 0362823..bdf0ebe 100644
+--- a/src/main/java/com/projectBD/demo/entity/Monstro.java
++++ b/src/main/java/com/projectBD/demo/entity/Monstro.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+@@ -34,10 +36,17 @@ public class Monstro {
+     @Column(name = "historia", columnDefinition = "MEDIUMTEXT")
+     private String historia;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
++    @JsonIgnore
+     @Lob
+     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
+     private byte[] imagem;
+ 
++    @JsonProperty("temImagem")
++    public boolean temImagem() {
++        return imagem != null && imagem.length > 0;
++    }
++
+     public static Monstro ref(Long idMonstro) {
+         Monstro monstro = new Monstro();
+         monstro.setIdMonstro(idMonstro);
+diff --git a/src/main/java/com/projectBD/demo/entity/NPC.java b/src/main/java/com/projectBD/demo/entity/NPC.java
+index 6333d97..9e46c25 100644
+--- a/src/main/java/com/projectBD/demo/entity/NPC.java
++++ b/src/main/java/com/projectBD/demo/entity/NPC.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+@@ -34,10 +36,17 @@ public class NPC {
+     @Column(name = "historia", columnDefinition = "MEDIUMTEXT")
+     private String historia;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
++    @JsonIgnore
+     @Lob
+     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
+     private byte[] imagem;
+ 
++    @JsonProperty("temImagem")
++    public boolean temImagem() {
++        return imagem != null && imagem.length > 0;
++    }
++
+     public static NPC ref(Long idNpc) {
+         NPC npc = new NPC();
+         npc.setIdNpc(idNpc);
+diff --git a/src/main/java/com/projectBD/demo/entity/Personagem.java b/src/main/java/com/projectBD/demo/entity/Personagem.java
+index d57722c..4d71ecb 100644
+--- a/src/main/java/com/projectBD/demo/entity/Personagem.java
++++ b/src/main/java/com/projectBD/demo/entity/Personagem.java
+@@ -1,6 +1,8 @@
+ package com.projectBD.demo.entity;
+ 
+ import com.projectBD.demo.entity.enums.StatusPersonagem;
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.EnumType;
+@@ -45,10 +47,17 @@ public class Personagem {
+     @Column(name = "status", nullable = false)
+     private StatusPersonagem status = StatusPersonagem.ATIVO;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
++    @JsonIgnore
+     @Lob
+     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
+     private byte[] imagem;
+ 
++    @JsonProperty("temImagem")
++    public boolean temImagem() {
++        return imagem != null && imagem.length > 0;
++    }
++
+     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+     private LocalDateTime createdAt;
+ 
+diff --git a/src/main/java/com/projectBD/demo/entity/SistemaItem.java b/src/main/java/com/projectBD/demo/entity/SistemaItem.java
+index 79f79bb..56d09f3 100644
+--- a/src/main/java/com/projectBD/demo/entity/SistemaItem.java
++++ b/src/main/java/com/projectBD/demo/entity/SistemaItem.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Embeddable;
+ import jakarta.persistence.EmbeddedId;
+@@ -39,10 +41,17 @@ public class SistemaItem {
+     @JoinColumn(name = "id_item")
+     private Item item;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/sistemas/{idSistema}/ficha devolve os bytes.
++    @JsonIgnore
+     @Lob
+-    @Column(name = "ficha_arquivo", columnDefinition = "BLOB")
++    @Column(name = "ficha_arquivo", columnDefinition = "MEDIUMBLOB")
+     private byte[] fichaArquivo;
+ 
++    @JsonProperty("temFicha")
++    public boolean temFicha() {
++        return fichaArquivo != null && fichaArquivo.length > 0;
++    }
++
+     @Getter
+     @Setter
+     @NoArgsConstructor
+diff --git a/src/main/java/com/projectBD/demo/entity/SistemaMonstro.java b/src/main/java/com/projectBD/demo/entity/SistemaMonstro.java
+index aa9471c..10d6426 100644
+--- a/src/main/java/com/projectBD/demo/entity/SistemaMonstro.java
++++ b/src/main/java/com/projectBD/demo/entity/SistemaMonstro.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Embeddable;
+ import jakarta.persistence.EmbeddedId;
+@@ -39,10 +41,17 @@ public class SistemaMonstro {
+     @JoinColumn(name = "id_monstro")
+     private Monstro monstro;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/sistemas/{idSistema}/ficha devolve os bytes.
++    @JsonIgnore
+     @Lob
+-    @Column(name = "ficha_arquivo", columnDefinition = "BLOB")
++    @Column(name = "ficha_arquivo", columnDefinition = "MEDIUMBLOB")
+     private byte[] fichaArquivo;
+ 
++    @JsonProperty("temFicha")
++    public boolean temFicha() {
++        return fichaArquivo != null && fichaArquivo.length > 0;
++    }
++
+     @Getter
+     @Setter
+     @NoArgsConstructor
+diff --git a/src/main/java/com/projectBD/demo/entity/SistemaNpc.java b/src/main/java/com/projectBD/demo/entity/SistemaNpc.java
+index 59a6be5..0741034 100644
+--- a/src/main/java/com/projectBD/demo/entity/SistemaNpc.java
++++ b/src/main/java/com/projectBD/demo/entity/SistemaNpc.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Embeddable;
+ import jakarta.persistence.EmbeddedId;
+@@ -39,10 +41,17 @@ public class SistemaNpc {
+     @JoinColumn(name = "id_npc")
+     private NPC npc;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/sistemas/{idSistema}/ficha devolve os bytes.
++    @JsonIgnore
+     @Lob
+-    @Column(name = "ficha_arquivo", columnDefinition = "BLOB")
++    @Column(name = "ficha_arquivo", columnDefinition = "MEDIUMBLOB")
+     private byte[] fichaArquivo;
+ 
++    @JsonProperty("temFicha")
++    public boolean temFicha() {
++        return fichaArquivo != null && fichaArquivo.length > 0;
++    }
++
+     @Getter
+     @Setter
+     @NoArgsConstructor
+diff --git a/src/main/java/com/projectBD/demo/entity/SistemaPersonagem.java b/src/main/java/com/projectBD/demo/entity/SistemaPersonagem.java
+index b85f521..3e908b1 100644
+--- a/src/main/java/com/projectBD/demo/entity/SistemaPersonagem.java
++++ b/src/main/java/com/projectBD/demo/entity/SistemaPersonagem.java
+@@ -1,5 +1,7 @@
+ package com.projectBD.demo.entity;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Embeddable;
+ import jakarta.persistence.EmbeddedId;
+@@ -39,10 +41,17 @@ public class SistemaPersonagem {
+     @JoinColumn(name = "id_personagem")
+     private Personagem personagem;
+ 
++    // O binario nao vai no JSON: GET /<recurso>/{id}/sistemas/{idSistema}/ficha devolve os bytes.
++    @JsonIgnore
+     @Lob
+-    @Column(name = "ficha_arquivo", columnDefinition = "BLOB")
++    @Column(name = "ficha_arquivo", columnDefinition = "MEDIUMBLOB")
+     private byte[] fichaArquivo;
+ 
++    @JsonProperty("temFicha")
++    public boolean temFicha() {
++        return fichaArquivo != null && fichaArquivo.length > 0;
++    }
++
+     @Getter
+     @Setter
+     @NoArgsConstructor
+diff --git a/src/main/java/com/projectBD/demo/service/ArquivoService.java b/src/main/java/com/projectBD/demo/service/ArquivoService.java
+new file mode 100644
+index 0000000..629020c
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/service/ArquivoService.java
+@@ -0,0 +1,138 @@
++package com.projectBD.demo.service;
++
++import com.projectBD.demo.dao.ArquivoDao;
++import com.projectBD.demo.dao.ArquivoDao.Alvo;
++import com.projectBD.demo.dto.Arquivo;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Service;
++
++import java.util.Arrays;
++import java.util.Map;
++
++/** Upload, download e remocao das imagens e fichas guardadas como BLOB. */
++@Service
++public class ArquivoService {
++
++    static final int IMAGEM_MAX_BYTES = 5 * 1024 * 1024;
++    static final int FICHA_MAX_BYTES = 10 * 1024 * 1024;
++
++    // Segmento da URL (/personagens/{id}/imagem) -> coluna binaria correspondente
++    private static final Map<String, Alvo> IMAGENS = Map.of(
++            "personagens", Alvo.PERSONAGEM_IMAGEM,
++            "npcs", Alvo.NPC_IMAGEM,
++            "monstros", Alvo.MONSTRO_IMAGEM,
++            "cenarios", Alvo.CENARIO_IMAGEM,
++            "itens", Alvo.ITEM_IMAGEM);
++
++    private static final Map<String, Alvo> FICHAS = Map.of(
++            "personagens", Alvo.PERSONAGEM_FICHA,
++            "npcs", Alvo.NPC_FICHA,
++            "monstros", Alvo.MONSTRO_FICHA,
++            "itens", Alvo.ITEM_FICHA);
++
++    @Autowired
++    private ArquivoDao dao;
++
++    // ---- imagem de personagem, npc, monstro, cenario e item ----
++
++    public Arquivo baixarImagem(String tipo, Long id) {
++        return baixar(alvoImagem(tipo), "Imagem", id);
++    }
++
++    public void salvarImagem(String tipo, Long id, byte[] conteudo) {
++        Alvo alvo = alvoImagem(tipo);
++        validar(conteudo, IMAGEM_MAX_BYTES, "A imagem", false);
++        if (!dao.gravar(alvo, conteudo, id)) {
++            throw new RecursoNaoEncontradoException("Registro nao encontrado: " + tipo + "/" + id);
++        }
++    }
++
++    public void removerImagem(String tipo, Long id) {
++        if (!dao.gravar(alvoImagem(tipo), null, id)) {
++            throw new RecursoNaoEncontradoException("Registro nao encontrado: " + tipo + "/" + id);
++        }
++    }
++
++    // ---- ficha de uma entidade em um sistema (a associacao ja precisa existir) ----
++
++    public Arquivo baixarFicha(String tipo, Long id, Long idSistema) {
++        return baixar(alvoFicha(tipo), "Ficha", id, idSistema);
++    }
++
++    public void salvarFicha(String tipo, Long id, Long idSistema, byte[] conteudo) {
++        Alvo alvo = alvoFicha(tipo);
++        validarFicha(conteudo);
++        if (!dao.gravar(alvo, conteudo, id, idSistema)) {
++            throw new RecursoNaoEncontradoException(
++                    "Vinculo entre " + tipo + " e Sistema nao encontrado: " + id + "/" + idSistema);
++        }
++    }
++
++    public void removerFicha(String tipo, Long id, Long idSistema) {
++        if (!dao.gravar(alvoFicha(tipo), null, id, idSistema)) {
++            throw new RecursoNaoEncontradoException(
++                    "Vinculo entre " + tipo + " e Sistema nao encontrado: " + id + "/" + idSistema);
++        }
++    }
++
++    // ---- arquivo de um template de ficha do sistema ----
++
++    public Arquivo baixarFichaTemplate(Long idSistema, Long numeroFicha) {
++        return baixar(Alvo.FICHA_TEMPLATE, "Ficha", idSistema, numeroFicha);
++    }
++
++    public void salvarFichaTemplate(Long idSistema, Long numeroFicha, byte[] conteudo) {
++        validarFicha(conteudo);
++        if (!dao.gravar(Alvo.FICHA_TEMPLATE, conteudo, idSistema, numeroFicha)) {
++            throw new RecursoNaoEncontradoException(
++                    "FichasTemplate nao encontrado: " + idSistema + "/" + numeroFicha);
++        }
++    }
++
++    /** Ficha: PDF ou imagem, ate {@value #FICHA_MAX_BYTES} bytes. */
++    static void validarFicha(byte[] conteudo) {
++        validar(conteudo, FICHA_MAX_BYTES, "A ficha", true);
++    }
++
++    private static void validar(byte[] conteudo, int maximo, String nome, boolean aceitaPdf) {
++        if (conteudo == null || conteudo.length == 0) {
++            throw new IllegalArgumentException("Arquivo vazio");
++        }
++        if (conteudo.length > maximo) {
++            throw new IllegalArgumentException(nome + " excede o limite de " + (maximo / (1024 * 1024)) + " MB");
++        }
++        String formatos = aceitaPdf ? "PDF, PNG, JPEG, GIF ou WebP" : "PNG, JPEG, GIF ou WebP";
++        MidiaTipo tipo = MidiaTipo.detectar(conteudo).orElseThrow(
++                () -> new IllegalArgumentException("Formato nao suportado. Envie " + formatos));
++        if (!aceitaPdf && !tipo.ehImagem()) {
++            throw new IllegalArgumentException("Formato nao suportado. Envie " + formatos);
++        }
++    }
++
++    private Arquivo baixar(Alvo alvo, String descricao, Long... chaves) {
++        byte[] conteudo = dao.ler(alvo, chaves)
++                .filter(bytes -> bytes.length > 0)
++                .orElseThrow(() -> new RecursoNaoEncontradoException(
++                        descricao + " nao encontrada: " + Arrays.toString(chaves)));
++        String contentType = MidiaTipo.detectar(conteudo)
++                .map(MidiaTipo::contentType)
++                .orElse("application/octet-stream");
++        return new Arquivo(conteudo, contentType);
++    }
++
++    private static Alvo alvoImagem(String tipo) {
++        Alvo alvo = IMAGENS.get(tipo);
++        if (alvo == null) {
++            throw new RecursoNaoEncontradoException("Recurso sem imagem: " + tipo);
++        }
++        return alvo;
++    }
++
++    private static Alvo alvoFicha(String tipo) {
++        Alvo alvo = FICHAS.get(tipo);
++        if (alvo == null) {
++            throw new RecursoNaoEncontradoException("Recurso sem ficha por sistema: " + tipo);
++        }
++        return alvo;
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/service/CampanhaService.java b/src/main/java/com/projectBD/demo/service/CampanhaService.java
+index 6e1084a..e05044f 100644
+--- a/src/main/java/com/projectBD/demo/service/CampanhaService.java
++++ b/src/main/java/com/projectBD/demo/service/CampanhaService.java
+@@ -1,6 +1,8 @@
+ package com.projectBD.demo.service;
+ 
+ import com.projectBD.demo.dao.CampanhaDao;
++import com.projectBD.demo.dto.Operacoes.CampanhaCompletaRequest;
++import com.projectBD.demo.dto.Operacoes.EncerramentoCampanha;
+ import com.projectBD.demo.entity.Campanha;
+ import com.projectBD.demo.entity.CampanhaCenario;
+ import com.projectBD.demo.entity.CampanhaNpc;
+@@ -12,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.stereotype.Service;
+ 
+ import java.util.List;
++import java.util.Objects;
+ 
+ @Service
+ public class CampanhaService {
+@@ -48,6 +51,31 @@ public class CampanhaService {
+         }
+     }
+ 
++    public Campanha criarCompleta(CampanhaCompletaRequest pedido) {
++        Validacao.exigir(pedido, "corpo da requisicao");
++        Validacao.exigir(pedido.campanha(), "campanha");
++        validar(pedido.campanha());
++        return dao.criarCompleta(pedido.campanha(),
++                idsDistintos(pedido.idsNpcs(), "idsNpcs"),
++                idsDistintos(pedido.idsCenarios(), "idsCenarios"));
++    }
++
++    public EncerramentoCampanha encerrar(Long idCampanha) {
++        buscarPorId(idCampanha);
++        int sessoesEncerradas = dao.encerrar(idCampanha);
++        return new EncerramentoCampanha(buscarPorId(idCampanha), sessoesEncerradas);
++    }
++
++    private static List<Long> idsDistintos(List<Long> ids, String campo) {
++        if (ids == null) {
++            return List.of();
++        }
++        if (ids.stream().anyMatch(Objects::isNull)) {
++            throw new IllegalArgumentException("Campo invalido: " + campo + " contem valor nulo");
++        }
++        return ids.stream().distinct().toList();
++    }
++
+     public List<NPC> buscarNPCs(Long idCampanha) {
+         buscarPorId(idCampanha);
+         return dao.buscarNPCs(idCampanha);
+diff --git a/src/main/java/com/projectBD/demo/service/FichasTemplateService.java b/src/main/java/com/projectBD/demo/service/FichasTemplateService.java
+index 8438218..2747cf9 100644
+--- a/src/main/java/com/projectBD/demo/service/FichasTemplateService.java
++++ b/src/main/java/com/projectBD/demo/service/FichasTemplateService.java
+@@ -21,6 +21,8 @@ public class FichasTemplateService {
+     public FichasTemplate criar(Long idSistema, FichasTemplate ficha) {
+         exigirSistema(idSistema);
+         ficha.setId(new FichasTemplatePK(0L, idSistema));
++        Validacao.exigir(ficha.getFichaArquivo(), "arquivo");
++        ArquivoService.validarFicha(ficha.getFichaArquivo());
+         validar(ficha);
+         return dao.inserir(ficha);
+     }
+@@ -56,7 +58,6 @@ public class FichasTemplateService {
+     }
+ 
+     private void validar(FichasTemplate ficha) {
+-        Validacao.exigir(ficha.getFichaArquivo(), "fichaArquivo");
+         Validacao.exigir(ficha.getTipo(), "tipo");
+     }
+ }
+diff --git a/src/main/java/com/projectBD/demo/service/MidiaTipo.java b/src/main/java/com/projectBD/demo/service/MidiaTipo.java
+new file mode 100644
+index 0000000..6e8d9f3
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/service/MidiaTipo.java
+@@ -0,0 +1,68 @@
++package com.projectBD.demo.service;
++
++import java.util.Optional;
++
++/**
++ * Tipos de arquivo aceitos. O banco guarda so os bytes (sem coluna de tipo ou
++ * nome), entao o tipo e reconhecido pelos primeiros bytes do arquivo
++ * ("magic numbers") - tanto para validar o upload quanto para responder o
++ * Content-Type correto no download. Nao confia no tipo informado pelo cliente.
++ */
++enum MidiaTipo {
++    PNG("image/png", true),
++    JPEG("image/jpeg", true),
++    GIF("image/gif", true),
++    WEBP("image/webp", true),
++    PDF("application/pdf", false);
++
++    private final String contentType;
++    private final boolean imagem;
++
++    MidiaTipo(String contentType, boolean imagem) {
++        this.contentType = contentType;
++        this.imagem = imagem;
++    }
++
++    String contentType() {
++        return contentType;
++    }
++
++    boolean ehImagem() {
++        return imagem;
++    }
++
++    static Optional<MidiaTipo> detectar(byte[] b) {
++        if (b == null) {
++            return Optional.empty();
++        }
++        if (comeca(b, 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A)) {
++            return Optional.of(PNG);
++        }
++        if (comeca(b, 0xFF, 0xD8, 0xFF)) {
++            return Optional.of(JPEG);
++        }
++        if (comeca(b, 'G', 'I', 'F', '8') && b.length > 5 && (b[4] == '7' || b[4] == '9') && b[5] == 'a') {
++            return Optional.of(GIF);
++        }
++        if (b.length >= 12 && comeca(b, 'R', 'I', 'F', 'F')
++                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
++            return Optional.of(WEBP);
++        }
++        if (comeca(b, '%', 'P', 'D', 'F', '-')) {
++            return Optional.of(PDF);
++        }
++        return Optional.empty();
++    }
++
++    private static boolean comeca(byte[] b, int... esperado) {
++        if (b.length < esperado.length) {
++            return false;
++        }
++        for (int i = 0; i < esperado.length; i++) {
++            if ((b[i] & 0xFF) != esperado[i]) {
++                return false;
++            }
++        }
++        return true;
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/service/PersonagemService.java b/src/main/java/com/projectBD/demo/service/PersonagemService.java
+index bfa9cf6..d9fe096 100644
+--- a/src/main/java/com/projectBD/demo/service/PersonagemService.java
++++ b/src/main/java/com/projectBD/demo/service/PersonagemService.java
+@@ -66,6 +66,20 @@ public class PersonagemService {
+         }
+     }
+ 
++    public PersonagemItem transferirItem(Long idOrigem, Long idDestino, Long idItem, Long quantidade) {
++        Validacao.exigir(idDestino, "para");
++        Validacao.exigir(quantidade, "quantidade");
++        if (quantidade < 1) {
++            throw new IllegalArgumentException("quantidade deve ser maior que zero");
++        }
++        if (idOrigem.equals(idDestino)) {
++            throw new IllegalArgumentException("Origem e destino devem ser personagens diferentes");
++        }
++        buscarPorId(idOrigem);
++        buscarPorId(idDestino);
++        return dao.transferirItem(idOrigem, idDestino, idItem, quantidade);
++    }
++
+     public List<Sistema> buscarSistemas(Long idPersonagem) {
+         buscarPorId(idPersonagem);
+         return dao.buscarSistemas(idPersonagem);
+diff --git a/src/main/java/com/projectBD/demo/service/RelatorioService.java b/src/main/java/com/projectBD/demo/service/RelatorioService.java
+new file mode 100644
+index 0000000..85d1478
+--- /dev/null
++++ b/src/main/java/com/projectBD/demo/service/RelatorioService.java
+@@ -0,0 +1,69 @@
++package com.projectBD.demo.service;
++
++import com.projectBD.demo.dao.CampanhaDao;
++import com.projectBD.demo.dao.RelatorioDao;
++import com.projectBD.demo.dao.UsuarioDao;
++import com.projectBD.demo.dto.Relatorios.CampanhaParada;
++import com.projectBD.demo.dto.Relatorios.InventarioPersonagem;
++import com.projectBD.demo.dto.Relatorios.ItemRanking;
++import com.projectBD.demo.dto.Relatorios.MestreEJogador;
++import com.projectBD.demo.dto.Relatorios.PersonagemAssiduo;
++import com.projectBD.demo.dto.Relatorios.ResumoCampanha;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.stereotype.Service;
++
++import java.time.LocalDateTime;
++import java.util.List;
++
++@Service
++public class RelatorioService {
++
++    private static final int LIMITE_PADRAO = 5;
++    private static final int LIMITE_MAXIMO = 100;
++    private static final int DIAS_PADRAO = 30;
++
++    @Autowired
++    private RelatorioDao dao;
++
++    @Autowired
++    private UsuarioDao usuarioDao;
++
++    @Autowired
++    private CampanhaDao campanhaDao;
++
++    public List<ResumoCampanha> resumoDasCampanhas() {
++        return dao.resumoDasCampanhas();
++    }
++
++    public List<InventarioPersonagem> inventarioDoUsuario(Long idUsuario) {
++        usuarioDao.buscarPorId(idUsuario).orElseThrow(
++                () -> new RecursoNaoEncontradoException("Usuario nao encontrado: id=" + idUsuario));
++        return dao.inventarioDoUsuario(idUsuario);
++    }
++
++    public List<ItemRanking> itensMaisPossuidos(Integer limite) {
++        int valor = limite == null ? LIMITE_PADRAO : limite;
++        if (valor < 1 || valor > LIMITE_MAXIMO) {
++            throw new IllegalArgumentException("limite deve estar entre 1 e " + LIMITE_MAXIMO);
++        }
++        return dao.itensMaisPossuidos(valor);
++    }
++
++    public List<PersonagemAssiduo> personagensEmTodasAsSessoes(Long idCampanha) {
++        campanhaDao.buscarPorId(idCampanha).orElseThrow(
++                () -> new RecursoNaoEncontradoException("Campanha nao encontrado: id=" + idCampanha));
++        return dao.personagensEmTodasAsSessoes(idCampanha);
++    }
++
++    public List<CampanhaParada> campanhasParadas(Integer dias) {
++        int valor = dias == null ? DIAS_PADRAO : dias;
++        if (valor < 1) {
++            throw new IllegalArgumentException("dias deve ser maior que zero");
++        }
++        return dao.campanhasParadas(LocalDateTime.now().minusDays(valor));
++    }
++
++    public List<MestreEJogador> mestresEJogadores() {
++        return dao.mestresEJogadores();
++    }
++}
+diff --git a/src/main/java/com/projectBD/demo/service/SessaoService.java b/src/main/java/com/projectBD/demo/service/SessaoService.java
+index c54c556..5244747 100644
+--- a/src/main/java/com/projectBD/demo/service/SessaoService.java
++++ b/src/main/java/com/projectBD/demo/service/SessaoService.java
+@@ -2,6 +2,7 @@ package com.projectBD.demo.service;
+ 
+ import com.projectBD.demo.dao.CampanhaDao;
+ import com.projectBD.demo.dao.SessaoDao;
++import com.projectBD.demo.dto.Operacoes.RenumeracaoSessoes;
+ import com.projectBD.demo.entity.Personagem;
+ import com.projectBD.demo.entity.PersonagemSessao;
+ import com.projectBD.demo.entity.Sessao;
+@@ -52,6 +53,11 @@ public class SessaoService {
+         }
+     }
+ 
++    public RenumeracaoSessoes renumerar(Long idCampanha) {
++        exigirCampanha(idCampanha);
++        return new RenumeracaoSessoes(idCampanha, dao.renumerar(idCampanha));
++    }
++
+     public List<Personagem> buscarPersonagens(Long idCampanha, Long numeroSessao) {
+         buscarPorId(idCampanha, numeroSessao);
+         return dao.buscarPersonagens(new SessaoPK(idCampanha, numeroSessao));
+diff --git a/src/main/resources/application.properties b/src/main/resources/application.properties
+index 9d4e033..bab2f7e 100644
+--- a/src/main/resources/application.properties
++++ b/src/main/resources/application.properties
+@@ -22,3 +22,7 @@ spring.docker.compose.readiness.timeout=3m
+ 
+ # JSON: omite campos nulos (entidades relacionadas voltam apenas com o id)
+ spring.jackson.default-property-inclusion=non_null
++
++# Upload de imagens e fichas (colunas MEDIUMBLOB comportam ate 16MB; o servico limita 5MB/10MB)
++spring.servlet.multipart.max-file-size=10MB
++spring.servlet.multipart.max-request-size=11MB
+diff --git a/src/test/java/com/projectBD/demo/service/MidiaTipoTest.java b/src/test/java/com/projectBD/demo/service/MidiaTipoTest.java
+new file mode 100644
+index 0000000..785b330
+--- /dev/null
++++ b/src/test/java/com/projectBD/demo/service/MidiaTipoTest.java
+@@ -0,0 +1,67 @@
++package com.projectBD.demo.service;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class MidiaTipoTest {
++
++    private static byte[] bytes(int... valores) {
++        byte[] resultado = new byte[valores.length];
++        for (int i = 0; i < valores.length; i++) {
++            resultado[i] = (byte) valores[i];
++        }
++        return resultado;
++    }
++
++    @Test
++    void reconheceOsFormatosAceitos() {
++        assertEquals(MidiaTipo.PNG, MidiaTipo.detectar(bytes(0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0)).orElseThrow());
++        assertEquals(MidiaTipo.JPEG, MidiaTipo.detectar(bytes(0xFF, 0xD8, 0xFF, 0xE0)).orElseThrow());
++        assertEquals(MidiaTipo.GIF, MidiaTipo.detectar("GIF89a....".getBytes()).orElseThrow());
++        assertEquals(MidiaTipo.GIF, MidiaTipo.detectar("GIF87a....".getBytes()).orElseThrow());
++        assertEquals(MidiaTipo.WEBP, MidiaTipo.detectar("RIFF\0\0\0\0WEBPVP8 ".getBytes()).orElseThrow());
++        assertEquals(MidiaTipo.PDF, MidiaTipo.detectar("%PDF-1.7\n".getBytes()).orElseThrow());
++    }
++
++    @Test
++    void naoConfiaEmConteudoDesconhecido() {
++        assertTrue(MidiaTipo.detectar("<html><script>alert(1)</script>".getBytes()).isEmpty());
++        assertTrue(MidiaTipo.detectar("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes()).isEmpty());
++        assertTrue(MidiaTipo.detectar(new byte[0]).isEmpty());
++        assertTrue(MidiaTipo.detectar(null).isEmpty());
++        // RIFF sem WEBP (ex.: WAV) e GIF truncado
++        assertTrue(MidiaTipo.detectar("RIFF\0\0\0\0WAVEfmt ".getBytes()).isEmpty());
++        assertTrue(MidiaTipo.detectar("GIF8".getBytes()).isEmpty());
++    }
++
++    @Test
++    void contentTypeEClassificacao() {
++        assertEquals("image/png", MidiaTipo.PNG.contentType());
++        assertEquals("application/pdf", MidiaTipo.PDF.contentType());
++        assertTrue(MidiaTipo.JPEG.ehImagem());
++        assertFalse(MidiaTipo.PDF.ehImagem());
++    }
++
++    @Test
++    void validarFichaAceitaPdfEImagemMasNaoOutrosFormatos() {
++        ArquivoService.validarFicha("%PDF-1.4 conteudo".getBytes());
++        ArquivoService.validarFicha(bytes(0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3));
++
++        assertThrows(IllegalArgumentException.class, () -> ArquivoService.validarFicha("texto qualquer".getBytes()));
++        assertThrows(IllegalArgumentException.class, () -> ArquivoService.validarFicha(new byte[0]));
++        assertThrows(IllegalArgumentException.class, () -> ArquivoService.validarFicha(null));
++    }
++
++    @Test
++    void validarFichaRejeitaArquivoMaiorQueOLimite() {
++        byte[] grande = new byte[ArquivoService.FICHA_MAX_BYTES + 1];
++        byte[] cabecalho = "%PDF-1.7".getBytes();
++        System.arraycopy(cabecalho, 0, grande, 0, cabecalho.length);
++
++        assertThrows(IllegalArgumentException.class, () -> ArquivoService.validarFicha(grande));
++    }
++}

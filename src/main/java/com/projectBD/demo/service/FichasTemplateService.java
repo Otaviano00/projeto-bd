@@ -21,6 +21,8 @@ public class FichasTemplateService {
     public FichasTemplate criar(Long idSistema, FichasTemplate ficha) {
         exigirSistema(idSistema);
         ficha.setId(new FichasTemplatePK(0L, idSistema));
+        Validacao.exigir(ficha.getFichaArquivo(), "arquivo");
+        ArquivoService.validarFicha(ficha.getFichaArquivo());
         validar(ficha);
         return dao.inserir(ficha);
     }
@@ -56,7 +58,6 @@ public class FichasTemplateService {
     }
 
     private void validar(FichasTemplate ficha) {
-        Validacao.exigir(ficha.getFichaArquivo(), "fichaArquivo");
         Validacao.exigir(ficha.getTipo(), "tipo");
     }
 }

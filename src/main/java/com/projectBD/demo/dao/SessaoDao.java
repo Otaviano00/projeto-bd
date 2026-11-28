@@ -9,9 +9,11 @@ import com.projectBD.demo.entity.Sessao.SessaoPK;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -191,6 +193,25 @@ public class SessaoDao {
                 rs.next();
                 return rs.getLong(1);
             }
+        }
+    }
+
+    /**
+     * Chama a stored procedure sp_renumerar_sessoes (usa um CURSOR): elimina os buracos da
+     * numeracao das sessoes da campanha. Devolve o total de sessoes.
+     */
+    public int renumerar(Long idCampanha) {
+        Objects.requireNonNull(idCampanha, "idCampanha");
+
+        try (Connection conn = dataSource.getConnection();
+             CallableStatement cs = conn.prepareCall("{CALL sp_renumerar_sessoes(?, ?)}")) {
+
+            cs.setLong(1, idCampanha);
+            cs.registerOutParameter(2, Types.INTEGER);
+            cs.execute();
+            return cs.getInt(2);
+        } catch (SQLException e) {
+            throw new DaoException("Erro ao renumerar SESSAO de CAMPANHA " + idCampanha, e);
         }
     }
 

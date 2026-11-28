@@ -288,7 +288,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_MONSTRO` ;
 CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_MONSTRO` (
   `id_sistema` INT NOT NULL,
   `id_monstro` INT NOT NULL,
-  `ficha_arquivo` BLOB NULL DEFAULT NULL,
+  `ficha_arquivo` MEDIUMBLOB NULL DEFAULT NULL,
   PRIMARY KEY (`id_sistema`, `id_monstro`),
   INDEX `fk_sistema_monstro_monstro` (`id_monstro` ASC) VISIBLE,
   CONSTRAINT `fk_sistema_monstro_sistema`
@@ -312,7 +312,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_ITEM` ;
 CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_ITEM` (
   `id_sistema` INT NOT NULL,
   `id_item` INT NOT NULL,
-  `ficha_arquivo` BLOB NULL DEFAULT NULL,
+  `ficha_arquivo` MEDIUMBLOB NULL DEFAULT NULL,
   PRIMARY KEY (`id_sistema`, `id_item`),
   INDEX `fk_sistema_item_item` (`id_item` ASC) VISIBLE,
   CONSTRAINT `fk_sistema_item_sistema`
@@ -336,7 +336,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_PERSONAGEM` ;
 CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_PERSONAGEM` (
   `id_sistema` INT NOT NULL,
   `id_personagem` INT NOT NULL,
-  `ficha_arquivo` BLOB NULL DEFAULT NULL,
+  `ficha_arquivo` MEDIUMBLOB NULL DEFAULT NULL,
   PRIMARY KEY (`id_sistema`, `id_personagem`),
   INDEX `fk_sistema_personagem_personagem` (`id_personagem` ASC) VISIBLE,
   CONSTRAINT `fk_sistema_personagem_sistema`
@@ -360,7 +360,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`SISTEMA_NPC` ;
 CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`SISTEMA_NPC` (
   `id_sistema` INT NOT NULL,
   `id_npc` INT NOT NULL,
-  `ficha_arquivo` BLOB NULL,
+  `ficha_arquivo` MEDIUMBLOB NULL,
   PRIMARY KEY (`id_sistema`, `id_npc`),
   INDEX `fk_SISTEMA_has_NPC_NPC1_idx` (`id_npc` ASC) VISIBLE,
   INDEX `fk_SISTEMA_has_NPC_SISTEMA1_idx` (`id_sistema` ASC) VISIBLE,
@@ -385,7 +385,7 @@ DROP TABLE IF EXISTS `gerenciamento_rpg`.`FICHAS_TEMPLATE` ;
 CREATE TABLE IF NOT EXISTS `gerenciamento_rpg`.`FICHAS_TEMPLATE` (
   `numero_ficha` INT NOT NULL,
   `id_sistema` INT NOT NULL,
-  `ficha_arquivo` BLOB NOT NULL,
+  `ficha_arquivo` MEDIUMBLOB NOT NULL,
   `tipo` ENUM('PERSONAGEM', 'NPC', 'ITEM', 'MONSTRO') NOT NULL,
   PRIMARY KEY (`numero_ficha`, `id_sistema`),
   INDEX `fk_FICHAS_TEMPLATE_SISTEMA1_idx` (`id_sistema` ASC) VISIBLE,

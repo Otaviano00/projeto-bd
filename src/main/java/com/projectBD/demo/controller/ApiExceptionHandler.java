@@ -25,11 +25,25 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DaoException.class)
     public ProblemDetail erroDeDados(DaoException e) {
+        SQLException regra = regraDeNegocio(e);
+        if (regra != null) {
+            return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, regra.getMessage());
+        }
         if (violaIntegridade(e)) {
             return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                     "Operacao viola a integridade dos dados (registro duplicado, inexistente ou em uso)");
         }
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Erro ao acessar o banco de dados");
+    }
+
+    // SIGNAL SQLSTATE '45000' (triggers e procedures): a mensagem e escrita por nos, entao pode ser exibida.
+    private SQLException regraDeNegocio(Throwable erro) {
+        for (Throwable atual = erro; atual != null; atual = atual.getCause()) {
+            if (atual instanceof SQLException sql && "45000".equals(sql.getSQLState())) {
+                return sql;
+            }
+        }
+        return null;
     }
 
     private boolean violaIntegridade(Throwable erro) {

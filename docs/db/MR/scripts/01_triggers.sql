@@ -3,6 +3,7 @@ USE gerenciamento_rpg;
 DROP TRIGGER IF EXISTS ANOTACAO_BEFORE_INSERT;
 DROP TRIGGER IF EXISTS SESSAO_BEFORE_INSERT;
 DROP TRIGGER IF EXISTS FICHAS_TEMPLATE_BEFORE_INSERT;
+DROP TRIGGER IF EXISTS CAMPANHA_BEFORE_UPDATE;
 
 DELIMITER $$
 
@@ -19,6 +20,8 @@ BEGIN
     END IF;
 END$$
 
+-- Numera a sessao automaticamente e impede sessoes em campanhas encerradas
+-- (SQLSTATE 45000 e tratado pela API como 409 Conflict).
 CREATE TRIGGER SESSAO_BEFORE_INSERT
 BEFORE INSERT ON SESSAO
 FOR EACH ROW
@@ -29,6 +32,11 @@ BEGIN
             FROM SESSAO
             WHERE id_campanha = NEW.id_campanha
         );
+    END IF;
+
+    IF (SELECT status FROM CAMPANHA WHERE id_campanha = NEW.id_campanha) = 'INATIVA' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Nao e possivel criar sessao em campanha inativa';
     END IF;
 END$$
 
@@ -42,6 +50,19 @@ BEGIN
             FROM FICHAS_TEMPLATE
             WHERE id_sistema = NEW.id_sistema
         );
+    END IF;
+END$$
+
+-- Mantem status e finished_at coerentes: ao inativar a campanha a data de
+-- encerramento e preenchida; ao reativar, ela e limpa.
+CREATE TRIGGER CAMPANHA_BEFORE_UPDATE
+BEFORE UPDATE ON CAMPANHA
+FOR EACH ROW
+BEGIN
+    IF NEW.status = 'INATIVA' AND NEW.finished_at IS NULL THEN
+        SET NEW.finished_at = NOW();
+    ELSEIF NEW.status = 'ATIVA' THEN
+        SET NEW.finished_at = NULL;
     END IF;
 END$$
 

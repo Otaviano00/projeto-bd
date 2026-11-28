@@ -1,5 +1,7 @@
 package com.projectBD.demo.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -39,9 +41,16 @@ public class SistemaItem {
     @JoinColumn(name = "id_item")
     private Item item;
 
+    // O binario nao vai no JSON: GET /<recurso>/{id}/sistemas/{idSistema}/ficha devolve os bytes.
+    @JsonIgnore
     @Lob
-    @Column(name = "ficha_arquivo", columnDefinition = "BLOB")
+    @Column(name = "ficha_arquivo", columnDefinition = "MEDIUMBLOB")
     private byte[] fichaArquivo;
+
+    @JsonProperty("temFicha")
+    public boolean temFicha() {
+        return fichaArquivo != null && fichaArquivo.length > 0;
+    }
 
     @Getter
     @Setter

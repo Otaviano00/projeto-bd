@@ -66,6 +66,20 @@ public class PersonagemService {
         }
     }
 
+    public PersonagemItem transferirItem(Long idOrigem, Long idDestino, Long idItem, Long quantidade) {
+        Validacao.exigir(idDestino, "para");
+        Validacao.exigir(quantidade, "quantidade");
+        if (quantidade < 1) {
+            throw new IllegalArgumentException("quantidade deve ser maior que zero");
+        }
+        if (idOrigem.equals(idDestino)) {
+            throw new IllegalArgumentException("Origem e destino devem ser personagens diferentes");
+        }
+        buscarPorId(idOrigem);
+        buscarPorId(idDestino);
+        return dao.transferirItem(idOrigem, idDestino, idItem, quantidade);
+    }
+
     public List<Sistema> buscarSistemas(Long idPersonagem) {
         buscarPorId(idPersonagem);
         return dao.buscarSistemas(idPersonagem);

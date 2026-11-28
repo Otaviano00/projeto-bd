@@ -1,6 +1,8 @@
 package com.projectBD.demo.entity;
 
 import com.projectBD.demo.entity.enums.StatusPersonagem;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -45,9 +47,16 @@ public class Personagem {
     @Column(name = "status", nullable = false)
     private StatusPersonagem status = StatusPersonagem.ATIVO;
 
+    // O binario nao vai no JSON: GET /<recurso>/{id}/imagem devolve os bytes.
+    @JsonIgnore
     @Lob
     @Column(name = "imagem", columnDefinition = "MEDIUMBLOB")
     private byte[] imagem;
+
+    @JsonProperty("temImagem")
+    public boolean temImagem() {
+        return imagem != null && imagem.length > 0;
+    }
 
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime createdAt;

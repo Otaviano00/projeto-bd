@@ -39,7 +39,7 @@ public class MonstroDao {
     private static final String UPDATE = """
             UPDATE MONSTRO
                SET nome = :nome, descricao = :descricao, historia = :historia,
-                   imagem = :imagem
+                   imagem = COALESCE(:imagem, imagem)
              WHERE id_monstro = :idMonstro
             """;
 

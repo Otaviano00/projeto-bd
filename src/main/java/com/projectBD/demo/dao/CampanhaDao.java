@@ -14,9 +14,11 @@ import com.projectBD.demo.entity.enums.StatusCampanhaNPC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +63,16 @@ public class CampanhaDao {
              WHERE id_campanha = :idCampanha
             """;
 
+    private static final String INSERT_VINCULO_NPC = """
+            INSERT INTO CAMPANHA_NPC (id_campanha, id_npc)
+            VALUES (:idCampanha, :idOutro)
+            """;
+
+    private static final String INSERT_VINCULO_CENARIO = """
+            INSERT INTO CAMPANHA_CENARIO (id_campanha, id_cenario)
+            VALUES (:idCampanha, :idOutro)
+            """;
+
     @Autowired
     private DataSource dataSource;
 
@@ -98,6 +110,77 @@ public class CampanhaDao {
 
         return buscarPorId(id).orElseThrow(
                 () -> new DaoException("CAMPANHA inserido nao foi encontrado: id=" + id));
+    }
+
+    /**
+     * Cria a campanha e vincula NPCs e cenarios em UMA transacao: se algum id nao existir
+     * (violacao de chave estrangeira), a propria campanha tambem e desfeita.
+     */
+    public Campanha criarCompleta(Campanha campanha, List<Long> idsNpcs, List<Long> idsCenarios) {
+        Objects.requireNonNull(campanha, "campanha");
+        Objects.requireNonNull(idsNpcs, "idsNpcs");
+        Objects.requireNonNull(idsCenarios, "idsCenarios");
+
+        long id;
+        try {
+            id = TransacaoJdbc.executar(dataSource, conn -> {
+                long idCampanha;
+                try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, INSERT, "id_campanha")) {
+                    ps.setParam("idMestre", campanha.getMestre().getIdUsuario());
+                    ps.setParam("idSistema", campanha.getSistema().getIdSistema());
+                    ps.setParam("nome", campanha.getNome());
+                    ps.setParam("descricao", campanha.getDescricao());
+                    ps.setParam("historia", campanha.getHistoria());
+                    ps.setParam("status", campanha.getStatus());
+                    ps.setParam("finishedAt", campanha.getFinishedAt());
+                    ps.executeUpdate();
+
+                    try (ResultSet chaves = ps.getGeneratedKeys()) {
+                        if (!chaves.next()) {
+                            throw new DaoException("O banco nao retornou o id gerado de CAMPANHA");
+                        }
+                        idCampanha = chaves.getLong(1);
+                    }
+                }
+
+                for (Long idNpc : idsNpcs) {
+                    vincular(conn, INSERT_VINCULO_NPC, idCampanha, idNpc);
+                }
+                for (Long idCenario : idsCenarios) {
+                    vincular(conn, INSERT_VINCULO_CENARIO, idCampanha, idCenario);
+                }
+                return idCampanha;
+            });
+        } catch (SQLException e) {
+            throw new DaoException("Erro ao criar CAMPANHA completa", e);
+        }
+
+        return buscarPorId(id).orElseThrow(
+                () -> new DaoException("CAMPANHA inserido nao foi encontrado: id=" + id));
+    }
+
+    private static void vincular(Connection conn, String sql, long idCampanha, Long idOutro) throws SQLException {
+        try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sql)) {
+            ps.setParam("idCampanha", idCampanha);
+            ps.setParam("idOutro", idOutro);
+            ps.executeUpdate();
+        }
+    }
+
+    /** Chama a stored procedure sp_encerrar_campanha; devolve quantas sessoes em aberto foram encerradas. */
+    public int encerrar(Long idCampanha) {
+        Objects.requireNonNull(idCampanha, "idCampanha");
+
+        try (Connection conn = dataSource.getConnection();
+             CallableStatement cs = conn.prepareCall("{CALL sp_encerrar_campanha(?, ?)}")) {
+
+            cs.setLong(1, idCampanha);
+            cs.registerOutParameter(2, Types.INTEGER);
+            cs.execute();
+            return cs.getInt(2);
+        } catch (SQLException e) {
+            throw new DaoException("Erro ao encerrar CAMPANHA id=" + idCampanha, e);
+        }
     }
 
     public Optional<Campanha> buscarPorId(Long idCampanha) {

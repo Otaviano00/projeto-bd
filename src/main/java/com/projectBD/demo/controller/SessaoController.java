@@ -1,5 +1,6 @@
 package com.projectBD.demo.controller;
 
+import com.projectBD.demo.dto.Operacoes.RenumeracaoSessoes;
 import com.projectBD.demo.entity.Personagem;
 import com.projectBD.demo.entity.PersonagemSessao;
 import com.projectBD.demo.entity.Sessao;
@@ -39,6 +40,11 @@ public class SessaoController {
     @ResponseStatus(HttpStatus.CREATED)
     public Sessao criar(@PathVariable Long idCampanha, @RequestBody Sessao sessao) {
         return service.criar(idCampanha, sessao);
+    }
+
+    @PostMapping("/renumerar")
+    public RenumeracaoSessoes renumerar(@PathVariable Long idCampanha) {
+        return service.renumerar(idCampanha);
     }
 
     @PutMapping("/{numeroSessao}")

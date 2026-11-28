@@ -57,6 +57,25 @@ class PersonagemItemDao {
              WHERE id_personagem = :idPersonagem AND id_item = :idItem
             """;
 
+    private static final String SELECT_QUANTIDADE_TRAVANDO = """
+            SELECT quantidade
+              FROM PERSONAGEM_ITEM
+             WHERE id_personagem = :idPersonagem AND id_item = :idItem
+               FOR UPDATE
+            """;
+
+    private static final String SUBTRAIR = """
+            UPDATE PERSONAGEM_ITEM
+               SET quantidade = quantidade - :quantidade
+             WHERE id_personagem = :idPersonagem AND id_item = :idItem
+            """;
+
+    private static final String SOMAR_OU_CRIAR = """
+            INSERT INTO PERSONAGEM_ITEM (id_personagem, id_item, quantidade)
+            VALUES (:idPersonagem, :idItem, :quantidade)
+            ON DUPLICATE KEY UPDATE quantidade = quantidade + :quantidade
+            """;
+
     @Autowired
     private DataSource dataSource;
 
@@ -92,6 +111,62 @@ class PersonagemItemDao {
             }
         } catch (SQLException e) {
             throw new DaoException("Erro ao buscar PERSONAGEM_ITEM " + pk, e);
+        }
+    }
+
+    /**
+     * Move {@code quantidade} unidades do item de um personagem para outro em UMA transacao:
+     * trava a linha de origem (SELECT ... FOR UPDATE), confere o saldo, debita a origem e
+     * credita o destino. Se qualquer passo falhar (saldo insuficiente, destino inexistente...),
+     * o rollback desfaz tudo e nenhum dos dois inventarios muda.
+     */
+    PersonagemItem transferir(Long idOrigem, Long idDestino, Long idItem, long quantidade) {
+        Objects.requireNonNull(idOrigem, "idOrigem");
+        Objects.requireNonNull(idDestino, "idDestino");
+        Objects.requireNonNull(idItem, "idItem");
+
+        try {
+            TransacaoJdbc.executar(dataSource, conn -> {
+                long disponivel = quantidadeTravada(conn, idOrigem, idItem);
+                if (disponivel < quantidade) {
+                    throw new IllegalArgumentException("Quantidade insuficiente: o personagem " + idOrigem
+                            + " possui " + disponivel + " do item " + idItem);
+                }
+
+                String sqlOrigem = disponivel == quantidade ? DELETE : SUBTRAIR;
+                try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, sqlOrigem)) {
+                    ps.setParam("idPersonagem", idOrigem);
+                    ps.setParam("idItem", idItem);
+                    if (disponivel != quantidade) {
+                        ps.setParam("quantidade", quantidade);
+                    }
+                    ps.executeUpdate();
+                }
+
+                try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, SOMAR_OU_CRIAR)) {
+                    ps.setParam("idPersonagem", idDestino);
+                    ps.setParam("idItem", idItem);
+                    ps.setParam("quantidade", quantidade);
+                    ps.executeUpdate();
+                }
+                return null;
+            });
+        } catch (SQLException e) {
+            throw new DaoException("Erro ao transferir ITEM " + idItem + " de " + idOrigem + " para " + idDestino, e);
+        }
+
+        PersonagemItemPK pk = new PersonagemItemPK(idDestino, idItem);
+        return buscarPorId(pk).orElseThrow(
+                () -> new DaoException("PERSONAGEM_ITEM transferido nao foi encontrado: " + pk));
+    }
+
+    private static long quantidadeTravada(Connection conn, Long idPersonagem, Long idItem) throws SQLException {
+        try (NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, SELECT_QUANTIDADE_TRAVANDO)) {
+            ps.setParam("idPersonagem", idPersonagem);
+            ps.setParam("idItem", idItem);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
         }
     }
 

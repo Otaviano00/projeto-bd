@@ -1,5 +1,7 @@
 package com.projectBD.demo.controller;
 
+import com.projectBD.demo.dto.Operacoes.CampanhaCompletaRequest;
+import com.projectBD.demo.dto.Operacoes.EncerramentoCampanha;
 import com.projectBD.demo.entity.Campanha;
 import com.projectBD.demo.entity.CampanhaCenario;
 import com.projectBD.demo.entity.CampanhaNpc;
@@ -43,6 +45,17 @@ public class CampanhaController {
     @ResponseStatus(HttpStatus.CREATED)
     public Campanha criar(@RequestBody Campanha campanha) {
         return service.criar(campanha);
+    }
+
+    @PostMapping("/completa")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Campanha criarCompleta(@RequestBody CampanhaCompletaRequest pedido) {
+        return service.criarCompleta(pedido);
+    }
+
+    @PostMapping("/{idCampanha}/encerrar")
+    public EncerramentoCampanha encerrar(@PathVariable Long idCampanha) {
+        return service.encerrar(idCampanha);
     }
 
     @PutMapping("/{idCampanha}")

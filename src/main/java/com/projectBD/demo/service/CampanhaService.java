@@ -1,6 +1,8 @@
 package com.projectBD.demo.service;
 
 import com.projectBD.demo.dao.CampanhaDao;
+import com.projectBD.demo.dto.Operacoes.CampanhaCompletaRequest;
+import com.projectBD.demo.dto.Operacoes.EncerramentoCampanha;
 import com.projectBD.demo.entity.Campanha;
 import com.projectBD.demo.entity.CampanhaCenario;
 import com.projectBD.demo.entity.CampanhaNpc;
@@ -12,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class CampanhaService {
@@ -46,6 +49,31 @@ public class CampanhaService {
         if (!dao.deletar(idCampanha)) {
             throw new RecursoNaoEncontradoException("Campanha nao encontrado: id=" + idCampanha);
         }
+    }
+
+    public Campanha criarCompleta(CampanhaCompletaRequest pedido) {
+        Validacao.exigir(pedido, "corpo da requisicao");
+        Validacao.exigir(pedido.campanha(), "campanha");
+        validar(pedido.campanha());
+        return dao.criarCompleta(pedido.campanha(),
+                idsDistintos(pedido.idsNpcs(), "idsNpcs"),
+                idsDistintos(pedido.idsCenarios(), "idsCenarios"));
+    }
+
+    public EncerramentoCampanha encerrar(Long idCampanha) {
+        buscarPorId(idCampanha);
+        int sessoesEncerradas = dao.encerrar(idCampanha);
+        return new EncerramentoCampanha(buscarPorId(idCampanha), sessoesEncerradas);
+    }
+
+    private static List<Long> idsDistintos(List<Long> ids, String campo) {
+        if (ids == null) {
+            return List.of();
+        }
+        if (ids.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Campo invalido: " + campo + " contem valor nulo");
+        }
+        return ids.stream().distinct().toList();
     }
 
     public List<NPC> buscarNPCs(Long idCampanha) {

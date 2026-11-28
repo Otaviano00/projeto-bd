@@ -38,7 +38,7 @@ public class CenarioDao {
 
     private static final String UPDATE = """
             UPDATE CENARIO
-               SET nome = :nome, descricao = :descricao, imagem = :imagem
+               SET nome = :nome, descricao = :descricao, imagem = COALESCE(:imagem, imagem)
              WHERE id_cenario = :idCenario
             """;
 
