@@ -1,6 +1,7 @@
 package com.projectBD.demo.entity;
 
 import com.projectBD.demo.entity.enums.TipoFicha;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -37,8 +38,10 @@ public class FichasTemplate {
     @JoinColumn(name = "id_sistema")
     private Sistema sistema;
 
+    // O binario nao vai no JSON: GET /sistemas/{idSistema}/fichas/{numeroFicha}/arquivo devolve os bytes.
+    @JsonIgnore
     @Lob
-    @Column(name = "ficha_arquivo", nullable = false, columnDefinition = "BLOB")
+    @Column(name = "ficha_arquivo", nullable = false, columnDefinition = "MEDIUMBLOB")
     private byte[] fichaArquivo;
 
     // TODO: validar se precisa de um conversor

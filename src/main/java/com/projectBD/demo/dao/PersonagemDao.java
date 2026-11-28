@@ -49,7 +49,7 @@ public class PersonagemDao {
     private static final String UPDATE = """
             UPDATE PERSONAGEM
                SET id_usuario = :idUsuario, nome = :nome, status = :status,
-                   imagem = :imagem
+                   imagem = COALESCE(:imagem, imagem)
              WHERE id_personagem = :idPersonagem
             """;
 
@@ -179,6 +179,10 @@ public class PersonagemDao {
         Objects.requireNonNull(idPersonagem, "idPersonagem");
         Objects.requireNonNull(idItem, "idItem");
         return personagemItemDao.deletar(new PersonagemItemPK(idPersonagem, idItem));
+    }
+
+    public PersonagemItem transferirItem(Long idOrigem, Long idDestino, Long idItem, long quantidade) {
+        return personagemItemDao.transferir(idOrigem, idDestino, idItem, quantidade);
     }
 
     public List<Sistema> buscarSistemas(Long idPersonagem) {

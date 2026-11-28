@@ -44,7 +44,7 @@ public class ItemDao {
     private static final String UPDATE = """
             UPDATE ITEM
                SET nome = :nome, descricao = :descricao, historia = :historia,
-                   imagem = :imagem
+                   imagem = COALESCE(:imagem, imagem)
              WHERE id_item = :idItem
             """;
 

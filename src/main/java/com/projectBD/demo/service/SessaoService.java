@@ -2,6 +2,7 @@ package com.projectBD.demo.service;
 
 import com.projectBD.demo.dao.CampanhaDao;
 import com.projectBD.demo.dao.SessaoDao;
+import com.projectBD.demo.dto.Operacoes.RenumeracaoSessoes;
 import com.projectBD.demo.entity.Personagem;
 import com.projectBD.demo.entity.PersonagemSessao;
 import com.projectBD.demo.entity.Sessao;
@@ -50,6 +51,11 @@ public class SessaoService {
         if (!dao.deletar(new SessaoPK(idCampanha, numeroSessao))) {
             throw new RecursoNaoEncontradoException("Sessao nao encontrado: " + idCampanha + "/" + numeroSessao);
         }
+    }
+
+    public RenumeracaoSessoes renumerar(Long idCampanha) {
+        exigirCampanha(idCampanha);
+        return new RenumeracaoSessoes(idCampanha, dao.renumerar(idCampanha));
     }
 
     public List<Personagem> buscarPersonagens(Long idCampanha, Long numeroSessao) {

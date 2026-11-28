@@ -43,7 +43,7 @@ public class NPCDao {
     private static final String UPDATE = """
             UPDATE NPC
                SET nome = :nome, descricao = :descricao, historia = :historia,
-                   imagem = :imagem
+                   imagem = COALESCE(:imagem, imagem)
              WHERE id_npc = :idNpc
             """;
 

@@ -74,6 +74,12 @@ public class PersonagemController {
         service.desassociarItem(idPersonagem, idItem);
     }
 
+    @PostMapping("/{idPersonagem}/itens/{idItem}/transferir")
+    public PersonagemItem transferirItem(@PathVariable Long idPersonagem, @PathVariable Long idItem,
+                                         @RequestParam Long para, @RequestParam Long quantidade) {
+        return service.transferirItem(idPersonagem, para, idItem, quantidade);
+    }
+
     @GetMapping("/{idPersonagem}/sistemas")
     public List<Sistema> buscarSistemas(@PathVariable Long idPersonagem) {
         return service.buscarSistemas(idPersonagem);

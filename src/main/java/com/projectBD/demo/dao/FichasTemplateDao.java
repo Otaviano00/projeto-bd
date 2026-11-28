@@ -51,7 +51,7 @@ public class FichasTemplateDao {
 
     private static final String UPDATE = """
             UPDATE FICHAS_TEMPLATE
-               SET ficha_arquivo = :fichaArquivo, tipo = :tipo
+               SET ficha_arquivo = COALESCE(:fichaArquivo, ficha_arquivo), tipo = :tipo
              WHERE numero_ficha = :numeroFicha AND id_sistema = :idSistema
             """;
 
