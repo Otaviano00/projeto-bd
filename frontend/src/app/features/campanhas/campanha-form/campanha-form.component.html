@@ -39,18 +39,9 @@
           <div class="fields-row">
             <!-- Mestre da Campanha -->
             <mat-form-field appearance="outline" class="flex-field">
-              <mat-label>Mestre (Usuário)</mat-label>
-              <mat-select formControlName="idMestre">
-                @for (u of usuarios; track u.idUsuario) {
-                  <mat-option [value]="u.idUsuario">
-                    {{ u.nome }} ({{ u.email }})
-                  </mat-option>
-                }
-              </mat-select>
+              <mat-label>Mestre responsável</mat-label>
+              <input matInput [value]="userContext.currentUserName()" disabled />
               <mat-icon matSuffix>person</mat-icon>
-              @if (form.get('idMestre')?.hasError('required')) {
-                <mat-error>Selecione o mestre responsável</mat-error>
-              }
             </mat-form-field>
 
             <!-- Sistema de Regras -->

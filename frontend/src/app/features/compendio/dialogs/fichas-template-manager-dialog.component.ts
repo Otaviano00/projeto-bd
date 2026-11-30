@@ -92,6 +92,15 @@ export interface FichasTemplateManagerData {
 
                 <button
                   mat-icon-button
+                  color="primary"
+                  (click)="editarTemplate(t)"
+                  matTooltip="Editar tipo ou substituir arquivo"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+
+                <button
+                  mat-icon-button
                   color="warn"
                   (click)="confirmarExclusao(t)"
                   matTooltip="Excluir template"
@@ -282,6 +291,68 @@ export class FichasTemplateManagerDialogComponent implements OnInit {
       },
       width: '80vw',
       maxWidth: '1000px'
+    });
+  }
+
+  editarTemplate(template: FichasTemplate): void {
+    const ref = this.dialog.open(FichaTemplateDialogComponent, {
+      data: { sistema: this.data.sistema, template },
+      width: '450px'
+    });
+
+    ref.afterClosed().subscribe((res: { tipo: TipoFicha; arquivo?: File } | undefined) => {
+      if (!res) {
+        return;
+      }
+
+      const idSistema = this.data.sistema.idSistema!;
+      const numeroFicha = template.id!.numeroFicha!;
+      this.fichasService.atualizar(idSistema, numeroFicha, {
+        ...template,
+        tipo: res.tipo
+      }).subscribe({
+        next: () => {
+          if (!res.arquivo) {
+            this.snackBar.open('Template atualizado.', 'OK', { duration: 3000 });
+            this.carregarTemplates();
+            return;
+          }
+
+          this.arquivoService.salvarFichaTemplate(
+            idSistema,
+            numeroFicha,
+            res.arquivo
+          ).subscribe({
+            next: () => {
+              this.snackBar.open('Template e arquivo atualizados.', 'OK', { duration: 3000 });
+              this.carregarTemplates();
+            },
+            error: () => {
+              this.fichasService.atualizar(idSistema, numeroFicha, {
+                ...template,
+                tipo: template.tipo
+              }).subscribe({
+                next: () => {
+                  this.snackBar.open(
+                    'O arquivo não foi substituído. O tipo original foi restaurado.',
+                    'OK',
+                    { duration: 5000 }
+                  );
+                  this.carregarTemplates();
+                },
+                error: () => {
+                  this.snackBar.open(
+                    'O tipo foi alterado, mas o arquivo não. Edite o template novamente.',
+                    'OK',
+                    { duration: 7000 }
+                  );
+                  this.carregarTemplates();
+                }
+              });
+            }
+          });
+        }
+      });
     });
   }
 

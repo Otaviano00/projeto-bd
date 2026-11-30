@@ -16,8 +16,7 @@ import {
   PersonagemService,
   StatusPersonagem,
   UserContextService,
-  Usuario,
-  UsuarioService
+  Usuario
 } from '../../../core';
 
 @Component({
@@ -43,8 +42,7 @@ export class PersonagemFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly personagemService = inject(PersonagemService);
-  private readonly usuarioService = inject(UsuarioService);
-  private readonly userContext = inject(UserContextService);
+  readonly userContext = inject(UserContextService);
   private readonly snackBar = inject(MatSnackBar);
 
   form!: FormGroup;
@@ -52,8 +50,6 @@ export class PersonagemFormComponent implements OnInit {
   idPersonagem?: number;
   salvando = false;
   carregando = true;
-
-  usuarios: Usuario[] = [];
 
   ngOnInit(): void {
     this.construirFormulario();
@@ -71,8 +67,6 @@ export class PersonagemFormComponent implements OnInit {
   private carregarDados(): void {
     this.carregando = true;
 
-    this.usuarioService.listar().subscribe(u => this.usuarios = u);
-
     const paramId = this.route.snapshot.paramMap.get('id');
     if (paramId) {
       this.modoEdicao = true;
@@ -81,6 +75,11 @@ export class PersonagemFormComponent implements OnInit {
       this.personagemService.buscarPorId(this.idPersonagem).subscribe({
         next: (p) => {
           const idDono = (p.usuario as Usuario)?.idUsuario ?? (p.usuario as { idUsuario: number })?.idUsuario;
+          if (idDono !== this.userContext.currentUserId()) {
+            void this.router.navigate(['/personagens', this.idPersonagem]);
+            return;
+          }
+
           this.form.patchValue({
             nome: p.nome,
             idUsuario: idDono,
@@ -109,7 +108,7 @@ export class PersonagemFormComponent implements OnInit {
 
     const payload: Personagem = {
       nome: v.nome,
-      usuario: { idUsuario: +v.idUsuario },
+      usuario: { idUsuario: this.userContext.currentUserId()! },
       status: v.status as StatusPersonagem
     };
 
@@ -125,7 +124,12 @@ export class PersonagemFormComponent implements OnInit {
       this.personagemService.criar(payload).subscribe({
         next: (criado) => {
           this.snackBar.open('Personagem criado com sucesso!', 'OK', { duration: 3000 });
-          this.router.navigate(['/personagens', criado.idPersonagem]);
+          const retorno = this.route.snapshot.queryParamMap.get('returnUrl');
+          if (retorno?.startsWith('/')) {
+            void this.router.navigateByUrl(retorno);
+          } else {
+            void this.router.navigate(['/personagens', criado.idPersonagem]);
+          }
         },
         error: () => this.salvando = false
       });

@@ -21,6 +21,7 @@ import {
   Sistema,
   SistemaService,
   StatusCampanhaNPC,
+  UserContextService,
   Usuario,
   UsuarioService
 } from '../../../core';
@@ -55,6 +56,7 @@ export class CampanhaDetailComponent implements OnInit {
   private readonly sistemaService = inject(SistemaService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  readonly userContext = inject(UserContextService);
 
   idCampanha!: number;
   campanha?: Campanha;
@@ -67,6 +69,14 @@ export class CampanhaDetailComponent implements OnInit {
 
   carregando = true;
   executandoAcao = false;
+
+  get ehMestre(): boolean {
+    const idMestre = this.campanha
+      ? (this.campanha.mestre as Usuario)?.idUsuario ??
+        (this.campanha.mestre as { idUsuario: number })?.idUsuario
+      : null;
+    return idMestre === this.userContext.currentUserId();
+  }
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -259,7 +269,11 @@ export class CampanhaDetailComponent implements OnInit {
 
   gerenciarPresenca(sessao: Sessao): void {
     this.dialog.open(SessaoPersonagensDialogComponent, {
-      data: { idCampanha: this.idCampanha, sessao },
+      data: {
+        idCampanha: this.idCampanha,
+        sessao,
+        podeGerenciar: this.ehMestre
+      },
       width: '520px'
     });
   }

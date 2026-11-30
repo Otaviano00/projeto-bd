@@ -1,0 +1,128 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.access-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 520px);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 7rem);
+  padding: clamp(2rem, 6vw, 6rem);
+  box-sizing: border-box;
+  color: #fff;
+  background:
+    radial-gradient(circle at 12% 20%, rgba(229, 184, 105, 0.2), transparent 34%),
+    linear-gradient(135deg, #251016 0%, #4a1f2c 52%, #1d1116 100%);
+}
+
+.access-intro {
+  max-width: 650px;
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    color: #e5b869;
+    font-size: 1.35rem;
+    font-weight: 700;
+
+    mat-icon {
+      width: 34px;
+      height: 34px;
+      font-size: 34px;
+    }
+  }
+
+  h1 {
+    margin: 1.5rem 0 1rem;
+    font-size: clamp(2.6rem, 6vw, 5.2rem);
+    line-height: 0.95;
+  }
+
+  > p {
+    max-width: 570px;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 1.08rem;
+    line-height: 1.75;
+  }
+
+  ul {
+    display: grid;
+    gap: 0.8rem;
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  mat-icon {
+    color: #e5b869;
+  }
+}
+
+.access-card {
+  padding: 0.5rem;
+  border: 1px solid rgba(229, 184, 105, 0.35);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.38);
+}
+
+.access-form {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem 0.75rem 0.75rem;
+
+  .tab-copy {
+    margin: 0 0 0.25rem;
+    color: #5f5357;
+  }
+
+  button {
+    min-height: 46px;
+  }
+}
+
+.form-error {
+  padding: 0.75rem;
+  border-radius: 4px;
+  color: #8b1e2d;
+  background: #fff0f1;
+}
+
+.security-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid #eadfe1;
+  color: #74666a;
+  font-size: 0.82rem;
+  line-height: 1.4;
+
+  mat-icon {
+    flex: 0 0 auto;
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 900px) {
+  .access-page {
+    grid-template-columns: 1fr;
+    padding: 2rem 1.25rem;
+  }
+
+  .access-intro {
+    max-width: 720px;
+
+    h1 {
+      font-size: clamp(2.4rem, 12vw, 4rem);
+    }
+  }
+}

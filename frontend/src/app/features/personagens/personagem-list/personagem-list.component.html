@@ -69,7 +69,7 @@
           Crie seu primeiro personagem para começar a jogar!
         }
       </p>
-      @if (!termoBusca && filtroStatus === 'TODOS' && !apenasMeus) {
+      @if (!termoBusca && filtroStatus === 'TODOS') {
         <a mat-flat-button color="primary" routerLink="/personagens/novo">
           <mat-icon>person_add</mat-icon>
           Criar Personagem
@@ -122,21 +122,23 @@
           </mat-card-content>
 
           <mat-card-actions align="end" class="card-actions">
-            <button
-              mat-icon-button
-              color="warn"
-              matTooltip="Excluir personagem"
-              (click)="confirmarExclusao(p, $event)"
-            >
-              <mat-icon>delete_outline</mat-icon>
-            </button>
-            <a
-              mat-icon-button
-              matTooltip="Editar dados do personagem"
-              [routerLink]="['/personagens', p.idPersonagem, 'editar']"
-            >
-              <mat-icon>edit</mat-icon>
-            </a>
+            @if (ehDono(p)) {
+              <button
+                mat-icon-button
+                color="warn"
+                matTooltip="Excluir personagem"
+                (click)="confirmarExclusao(p, $event)"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+              <a
+                mat-icon-button
+                matTooltip="Editar dados do personagem"
+                [routerLink]="['/personagens', p.idPersonagem, 'editar']"
+              >
+                <mat-icon>edit</mat-icon>
+              </a>
+            }
             <a
               mat-flat-button
               color="primary"

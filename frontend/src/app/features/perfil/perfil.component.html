@@ -1,0 +1,85 @@
+<div class="profile-page">
+  <header>
+    <div>
+      <p class="eyebrow">Conta atual</p>
+      <h1>Meu perfil</h1>
+      <p>Estes dados identificam você como Mestre e Jogador nas campanhas.</p>
+    </div>
+  </header>
+
+  <div class="profile-grid">
+    <mat-card class="profile-summary">
+      <div class="avatar"><mat-icon>person</mat-icon></div>
+      <h2>{{ usuarioAtual?.nome }}</h2>
+      <p>{{ usuarioAtual?.email }}</p>
+      <dl>
+        <div>
+          <dt>Identificador</dt>
+          <dd>#{{ usuarioAtual?.idUsuario }}</dd>
+        </div>
+        <div>
+          <dt>Participante desde</dt>
+          <dd>{{ usuarioAtual?.createdAt ? (usuarioAtual?.createdAt | date:'dd/MM/yyyy') : 'N/D' }}</dd>
+        </div>
+      </dl>
+    </mat-card>
+
+    <mat-card class="profile-form-card">
+      <mat-card-header>
+        <mat-card-title>Dados pessoais</mat-card-title>
+        <mat-card-subtitle>Seu perfil é compartilhado entre todos os seus papéis.</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content>
+        <form [formGroup]="form" (ngSubmit)="salvar()">
+          <mat-form-field appearance="outline">
+            <mat-label>Nome</mat-label>
+            <input matInput formControlName="nome" maxlength="120" />
+            @if (form.controls.nome.hasError('required')) {
+              <mat-error>Informe seu nome.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>E-mail</mat-label>
+            <input matInput type="email" formControlName="email" />
+            @if (form.controls.email.hasError('required')) {
+              <mat-error>Informe seu e-mail.</mat-error>
+            } @else if (form.controls.email.hasError('email')) {
+              <mat-error>Informe um e-mail válido.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Data de nascimento</mat-label>
+            <input matInput type="date" formControlName="dataNascimento" />
+            @if (form.controls.dataNascimento.hasError('required')) {
+              <mat-error>Informe sua data de nascimento.</mat-error>
+            }
+          </mat-form-field>
+
+          @if (erro) {
+            <div class="form-error" role="alert">{{ erro }}</div>
+          }
+
+          <button mat-flat-button color="primary" type="submit" [disabled]="salvando">
+            @if (salvando) {
+              <mat-spinner diameter="20"></mat-spinner>
+            } @else {
+              <mat-icon>save</mat-icon>
+            }
+            Salvar alterações
+          </button>
+        </form>
+      </mat-card-content>
+
+      <mat-card-actions align="end" class="danger-zone">
+        <span>Excluir a conta não remove automaticamente campanhas ou personagens.</span>
+        <button mat-button color="warn" (click)="confirmarExclusao()" [disabled]="excluindo">
+          <mat-icon>delete_forever</mat-icon>
+          Excluir conta
+        </button>
+      </mat-card-actions>
+    </mat-card>
+  </div>
+</div>

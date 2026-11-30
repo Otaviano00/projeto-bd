@@ -30,28 +30,30 @@
             </div>
           }
 
-          <div class="avatar-actions">
-            <button
-              mat-mini-fab
-              color="primary"
-              (click)="alterarAvatar()"
-              matTooltip="Enviar/Alterar foto (Upload BLOB no MySQL)"
-              class="btn-avatar"
-            >
-              <mat-icon>photo_camera</mat-icon>
-            </button>
-            @if (personagem.temImagem) {
+          @if (ehDono) {
+            <div class="avatar-actions">
               <button
                 mat-mini-fab
-                color="warn"
-                (click)="removerAvatar()"
-                matTooltip="Remover foto"
+                color="primary"
+                (click)="alterarAvatar()"
+                matTooltip="Enviar/Alterar foto (Upload BLOB no MySQL)"
                 class="btn-avatar"
               >
-                <mat-icon>delete</mat-icon>
+                <mat-icon>photo_camera</mat-icon>
               </button>
-            }
-          </div>
+              @if (personagem.temImagem) {
+                <button
+                  mat-mini-fab
+                  color="warn"
+                  (click)="removerAvatar()"
+                  matTooltip="Remover foto"
+                  class="btn-avatar"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              }
+            </div>
+          }
         </div>
 
         <!-- Dados Textuais do Personagem -->
@@ -80,10 +82,12 @@
         </div>
 
         <div class="header-actions">
-          <a mat-stroked-button [routerLink]="['/personagens', personagem.idPersonagem, 'editar']">
-            <mat-icon>edit</mat-icon>
-            Editar Cadastro
-          </a>
+          @if (ehDono) {
+            <a mat-stroked-button [routerLink]="['/personagens', personagem.idPersonagem, 'editar']">
+              <mat-icon>edit</mat-icon>
+              Editar Cadastro
+            </a>
+          }
         </div>
       </div>
     </header>
@@ -106,19 +110,23 @@
                 <p>Gerencie itens e transfira recursos entre personagens com transações atômicas no banco.</p>
               </div>
 
-              <button mat-flat-button color="primary" (click)="abrirDialogAdicionarItem()">
-                <mat-icon>add</mat-icon>
-                Adicionar Item
-              </button>
+              @if (ehDono) {
+                <button mat-flat-button color="primary" (click)="abrirDialogAdicionarItem()">
+                  <mat-icon>add</mat-icon>
+                  Adicionar Item
+                </button>
+              }
             </div>
 
             @if (itens.length === 0) {
               <div class="empty-tab">
                 <mat-icon class="empty-icon">backpack</mat-icon>
                 <p>Este personagem não possui nenhum item no inventário.</p>
-                <button mat-flat-button color="primary" (click)="abrirDialogAdicionarItem()">
-                  Adicionar Primeiro Item
-                </button>
+                @if (ehDono) {
+                  <button mat-flat-button color="primary" (click)="abrirDialogAdicionarItem()">
+                    Adicionar Primeiro Item
+                  </button>
+                }
               </div>
             } @else {
               <div class="items-grid">
@@ -139,27 +147,29 @@
                       }
                     </mat-card-content>
 
-                    <mat-card-actions align="end" class="item-actions">
-                      <button
-                        mat-button
-                        color="warn"
-                        matTooltip="Remover do inventário"
-                        (click)="removerItemDoInventario(item)"
-                      >
-                        <mat-icon>delete_outline</mat-icon>
-                        Remover
-                      </button>
+                    @if (ehDono) {
+                      <mat-card-actions align="end" class="item-actions">
+                        <button
+                          mat-button
+                          color="warn"
+                          matTooltip="Remover do inventário"
+                          (click)="removerItemDoInventario(item)"
+                        >
+                          <mat-icon>delete_outline</mat-icon>
+                          Remover
+                        </button>
 
-                      <button
-                        mat-flat-button
-                        color="accent"
-                        (click)="abrirDialogTransferirItem(item)"
-                        matTooltip="Transferir unidades para outro personagem via transação segura"
-                      >
-                        <mat-icon>swap_horiz</mat-icon>
-                        Transferir
-                      </button>
-                    </mat-card-actions>
+                        <button
+                          mat-flat-button
+                          color="accent"
+                          (click)="abrirDialogTransferirItem(item)"
+                          matTooltip="Transferir unidades para outro personagem via transação segura"
+                        >
+                          <mat-icon>swap_horiz</mat-icon>
+                          Transferir
+                        </button>
+                      </mat-card-actions>
+                    }
                   </mat-card>
                 }
               </div>
@@ -181,19 +191,23 @@
                 <p>Fichas em PDF ou imagem salvas como BLOB no MySQL para cada sistema de RPG associado.</p>
               </div>
 
-              <button mat-flat-button color="primary" (click)="abrirDialogVincularSistema()">
-                <mat-icon>add_link</mat-icon>
-                Vincular Sistema
-              </button>
+              @if (ehDono) {
+                <button mat-flat-button color="primary" (click)="abrirDialogVincularSistema()">
+                  <mat-icon>add_link</mat-icon>
+                  Vincular Sistema
+                </button>
+              }
             </div>
 
             @if (sistemas.length === 0) {
               <div class="empty-tab">
                 <mat-icon class="empty-icon">casino</mat-icon>
                 <p>Nenhum sistema de regras vinculado a este personagem.</p>
-                <button mat-flat-button color="primary" (click)="abrirDialogVincularSistema()">
-                  Vincular Primeiro Sistema
-                </button>
+                @if (ehDono) {
+                  <button mat-flat-button color="primary" (click)="abrirDialogVincularSistema()">
+                    Vincular Primeiro Sistema
+                  </button>
+                }
               </div>
             } @else {
               <div class="systems-grid">
@@ -228,23 +242,25 @@
                         Ver Ficha
                       </button>
 
-                      <button
-                        mat-stroked-button
-                        (click)="uploadFicha(s)"
-                        matTooltip="Fazer upload de arquivo PDF ou imagem da ficha"
-                      >
-                        <mat-icon>upload</mat-icon>
-                        Upload Ficha
-                      </button>
+                      @if (ehDono) {
+                        <button
+                          mat-stroked-button
+                          (click)="uploadFicha(s)"
+                          matTooltip="Fazer upload de arquivo PDF ou imagem da ficha"
+                        >
+                          <mat-icon>upload</mat-icon>
+                          Upload Ficha
+                        </button>
 
-                      <button
-                        mat-icon-button
-                        color="warn"
-                        (click)="desvincularSistema(s)"
-                        matTooltip="Desvincular sistema deste personagem"
-                      >
-                        <mat-icon>link_off</mat-icon>
-                      </button>
+                        <button
+                          mat-icon-button
+                          color="warn"
+                          (click)="desvincularSistema(s)"
+                          matTooltip="Desvincular sistema deste personagem"
+                        >
+                          <mat-icon>link_off</mat-icon>
+                        </button>
+                      }
                     </mat-card-actions>
                   </mat-card>
                 }

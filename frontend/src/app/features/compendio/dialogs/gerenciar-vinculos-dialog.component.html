@@ -1,0 +1,85 @@
+<h2 mat-dialog-title class="dialog-title">
+  <mat-icon color="primary">{{ data.modo === 'sistema' ? 'hub' : 'description' }}</mat-icon>
+  @if (data.modo === 'sistema') {
+    Relações de {{ data.sistema?.nome }}
+  } @else {
+    Sistemas e fichas de {{ data.nomeEntidade }}
+  }
+</h2>
+
+<mat-dialog-content class="dialog-content">
+  @if (data.modo === 'sistema') {
+    <mat-button-toggle-group [value]="aba" (change)="selecionarAba($event.value)">
+      <mat-button-toggle value="itens">Itens</mat-button-toggle>
+      <mat-button-toggle value="npcs">NPCs</mat-button-toggle>
+      <mat-button-toggle value="monstros">Monstros</mat-button-toggle>
+      <mat-button-toggle value="personagens">Personagens</mat-button-toggle>
+    </mat-button-toggle-group>
+  } @else {
+    <p class="helper">Vincule sistemas e mantenha a ficha específica deste registro em cada um deles.</p>
+  }
+
+  <div class="add-row">
+    <mat-form-field appearance="outline">
+      <mat-label>
+        {{ data.modo === 'sistema' ? 'Adicionar ' + rotulos[aba].toLowerCase() : 'Vincular sistema' }}
+      </mat-label>
+      <mat-select [(ngModel)]="idSelecionado">
+        @for (opcao of disponiveis; track opcao.id) {
+          <mat-option [value]="opcao.id">{{ opcao.nome }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-flat-button color="primary" (click)="vincular()" [disabled]="!idSelecionado || salvando">
+      <mat-icon>add_link</mat-icon>
+      Vincular
+    </button>
+  </div>
+
+  @if (carregando) {
+    <div class="loading"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (vinculados.length === 0) {
+    <div class="empty">
+      <mat-icon>link_off</mat-icon>
+      <p>Nenhum vínculo cadastrado.</p>
+    </div>
+  } @else {
+    <div class="link-list">
+      @for (item of vinculados; track item.id) {
+        <div class="link-row">
+          <div class="link-name">
+            <mat-icon>{{ data.modo === 'sistema' ? 'account_tree' : 'casino' }}</mat-icon>
+            <strong>{{ item.nome }}</strong>
+          </div>
+
+          <div class="link-actions">
+            @if (data.modo === 'entidade') {
+              <button mat-icon-button matTooltip="Visualizar ficha" (click)="visualizarFicha(item)">
+                <mat-icon>visibility</mat-icon>
+              </button>
+              <button mat-icon-button matTooltip="Enviar ou substituir ficha" (click)="enviarFicha(item)">
+                <mat-icon>upload_file</mat-icon>
+              </button>
+              <button mat-icon-button matTooltip="Remover ficha" color="warn" (click)="removerFicha(item)">
+                <mat-icon>description_off</mat-icon>
+              </button>
+            }
+            <button
+              mat-icon-button
+              matTooltip="Desvincular"
+              color="warn"
+              (click)="confirmarRemocao(item)"
+              [disabled]="item.gerenciavel === false"
+            >
+              <mat-icon>link_off</mat-icon>
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button (click)="dialogRef.close()">Fechar</button>
+</mat-dialog-actions>

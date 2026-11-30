@@ -3,6 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Usuario } from '../models/usuario.model';
 
+export const MARCADOR_PERFIL_LOCAL = 'rpg-local-profile';
+
 @Injectable({
   providedIn: 'root'
 })

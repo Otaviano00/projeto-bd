@@ -13,13 +13,16 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import {
   Campanha,
   CampanhaService,
+  PersonagemService,
   Sistema,
   SistemaService,
   StatusCampanha,
+  UserContextService,
   Usuario,
   UsuarioService
 } from '../../../core';
@@ -49,15 +52,20 @@ export class CampanhaListComponent implements OnInit {
   private readonly campanhaService = inject(CampanhaService);
   private readonly usuarioService = inject(UsuarioService);
   private readonly sistemaService = inject(SistemaService);
+  private readonly personagemService = inject(PersonagemService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  readonly userContext = inject(UserContextService);
 
   campanhas: Campanha[] = [];
+  campanhasParticipadas = new Set<number>();
   usuariosMap = new Map<number, string>();
   sistemasMap = new Map<number, string>();
 
   carregando = true;
+  erroParticipacoes = false;
   filtroStatus: 'TODAS' | StatusCampanha = 'TODAS';
+  filtroPapel: 'TODAS' | 'MESTRANDO' | 'PARTICIPANDO' = 'TODAS';
   termoBusca = '';
 
   ngOnInit(): void {
@@ -87,7 +95,7 @@ export class CampanhaListComponent implements OnInit {
     this.campanhaService.listar().subscribe({
       next: (lista) => {
         this.campanhas = lista;
-        this.carregando = false;
+        this.carregarParticipacoes();
       },
       error: () => {
         this.carregando = false;
@@ -99,15 +107,21 @@ export class CampanhaListComponent implements OnInit {
     return this.campanhas.filter(c => {
       const matchStatus =
         this.filtroStatus === 'TODAS' || c.status === this.filtroStatus;
+      const matchPapel =
+        this.filtroPapel === 'TODAS' ||
+        (this.filtroPapel === 'MESTRANDO' && this.ehMestre(c)) ||
+        (this.filtroPapel === 'PARTICIPANDO' &&
+          !!c.idCampanha &&
+          this.campanhasParticipadas.has(c.idCampanha));
 
       const busca = this.termoBusca.toLowerCase().trim();
-      if (!busca) return matchStatus;
+      if (!busca) return matchStatus && matchPapel;
 
       const nomeCampanha = c.nome?.toLowerCase() || '';
       const nomeMestre = this.getNomeMestre(c).toLowerCase();
       const nomeSistema = this.getNomeSistema(c).toLowerCase();
 
-      return matchStatus && (
+      return matchStatus && matchPapel && (
         nomeCampanha.includes(busca) ||
         nomeMestre.includes(busca) ||
         nomeSistema.includes(busca)
@@ -129,6 +143,64 @@ export class CampanhaListComponent implements OnInit {
       return this.sistemasMap.get(id)!;
     }
     return (campanha.sistema as Sistema)?.nome || `Sistema #${id || '?'}`;
+  }
+
+  ehMestre(campanha: Campanha): boolean {
+    const idMestre = (campanha.mestre as Usuario)?.idUsuario ??
+      (campanha.mestre as { idUsuario: number })?.idUsuario;
+    return idMestre === this.userContext.currentUserId();
+  }
+
+  participa(campanha: Campanha): boolean {
+    return !!campanha.idCampanha && this.campanhasParticipadas.has(campanha.idCampanha);
+  }
+
+  private carregarParticipacoes(): void {
+    const idUsuario = this.userContext.currentUserId();
+    if (!idUsuario) {
+      this.carregando = false;
+      return;
+    }
+
+    this.personagemService.listar().subscribe({
+      next: (personagens) => {
+        const meus = personagens.filter(
+          (p) => ((p.usuario as Usuario).idUsuario ?? p.usuario.idUsuario) === idUsuario
+        );
+
+        if (meus.length === 0) {
+          this.campanhasParticipadas.clear();
+          this.carregando = false;
+          return;
+        }
+
+        forkJoin(
+          meus.map((personagem) =>
+            this.personagemService.buscarSessoes(personagem.idPersonagem!).pipe(
+              catchError(() => {
+                this.erroParticipacoes = true;
+                return of([]);
+              })
+            )
+          )
+        ).subscribe({
+          next: (sessoesPorPersonagem) => {
+            this.campanhasParticipadas = new Set(
+              sessoesPorPersonagem
+                .flat()
+                .map((sessao) => sessao.id?.idCampanha)
+                .filter((id): id is number => !!id)
+            );
+            this.carregando = false;
+          },
+          error: () => this.carregando = false
+        });
+      },
+      error: () => {
+        this.erroParticipacoes = true;
+        this.carregando = false;
+      }
+    });
   }
 
   confirmarExclusao(campanha: Campanha, event: Event): void {

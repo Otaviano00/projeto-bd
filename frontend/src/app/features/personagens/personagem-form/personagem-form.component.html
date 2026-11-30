@@ -39,17 +39,8 @@
             <!-- Jogador (Usuário) -->
             <mat-form-field appearance="outline" class="flex-field">
               <mat-label>Jogador Proprietário</mat-label>
-              <mat-select formControlName="idUsuario">
-                @for (u of usuarios; track u.idUsuario) {
-                  <mat-option [value]="u.idUsuario">
-                    {{ u.nome }} ({{ u.email }})
-                  </mat-option>
-                }
-              </mat-select>
+              <input matInput [value]="userContext.currentUserName()" disabled />
               <mat-icon matSuffix>person</mat-icon>
-              @if (form.get('idUsuario')?.hasError('required')) {
-                <mat-error>Selecione o jogador proprietário</mat-error>
-              }
             </mat-form-field>
 
             <!-- Status do Personagem -->

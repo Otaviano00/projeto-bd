@@ -2,6 +2,16 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 19.0.2.
 
+## Fluxo principal da aplicação
+
+1. Cadastre-se ou entre pelo e-mail em `/acesso`.
+2. Em **Campanhas**, filtre as mesas que você está mestrando ou nas quais participa.
+3. Crie personagens pelo próprio perfil de jogador e registre a presença deles nas sessões.
+4. Use **Compêndio** para administrar sistemas, itens, NPCs, monstros, cenários, vínculos e fichas.
+5. Use **Anotações** como diário da conta atual e **Relatórios** para consultar campanhas, participação, inventários e itens.
+
+O acesso identifica o participante por um perfil armazenado localmente no navegador. Como a API atual não oferece autenticação, ele não valida senha, não envia tokens e não concede autorização de servidor. As restrições de Mestre/Jogador são controles de experiência do frontend.
+
 ## Development server
 
 To start a local development server, run:
