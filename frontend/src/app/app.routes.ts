@@ -90,6 +90,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/perfil/perfil.component').then((m) => m.PerfilComponent)
       },
+      {
+        path: 'relatorios',
+        loadComponent: () =>
+          import('./features/relatorios/relatorios.component').then((m) => m.RelatoriosComponent)
+      },
       { path: '**', redirectTo: 'campanhas' }
     ]
   }

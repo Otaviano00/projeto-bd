@@ -1,0 +1,244 @@
+<div class="reports-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Leitura do jogo</p>
+      <h1>Relatórios</h1>
+      <p>Consultas consolidadas sobre campanhas, participantes e recursos.</p>
+    </div>
+    <mat-icon>query_stats</mat-icon>
+  </header>
+
+  @if (erros['seletores']) {
+    <div class="report-error" role="alert">{{ erros['seletores'] }}</div>
+  }
+
+  <mat-tab-group animationDuration="150ms">
+    <mat-tab label="Campanhas">
+      <div class="tab-content">
+        <section class="report-section">
+          <div class="section-heading">
+            <div>
+              <h2>Resumo das campanhas</h2>
+              <p>Sessões, personagens, NPCs e cenários em um único panorama.</p>
+            </div>
+            <button mat-button (click)="carregarResumo()"><mat-icon>refresh</mat-icon>Atualizar</button>
+          </div>
+
+          @if (carregando['resumo']) {
+            <div class="loading"><mat-spinner diameter="36"></mat-spinner></div>
+          } @else if (erros['resumo']) {
+            <div class="report-error">{{ erros['resumo'] }}</div>
+          } @else if (resumo.length === 0) {
+            <div class="empty">Nenhuma campanha cadastrada.</div>
+          } @else {
+            <div class="campaign-report-grid">
+              @for (item of resumo; track item.idCampanha) {
+                <a class="summary-card" [routerLink]="['/campanhas', item.idCampanha]">
+                  <div class="summary-title">
+                    <strong>{{ item.nome }}</strong>
+                    <span>{{ item.status }}</span>
+                  </div>
+                  <p>{{ item.nomeMestre }} · {{ item.nomeSistema }}</p>
+                  <div class="metrics">
+                    <b>{{ item.totalSessoes }} <small>Sessões</small></b>
+                    <b>{{ item.totalPersonagens }} <small>Personagens</small></b>
+                    <b>{{ item.totalNpcs }} <small>NPCs</small></b>
+                    <b>{{ item.totalCenarios }} <small>Cenários</small></b>
+                  </div>
+                  <small class="last-session">
+                    Última sessão: {{ item.ultimaSessao ? (item.ultimaSessao | date:'dd/MM/yyyy') : 'Ainda não realizada' }}
+                  </small>
+                </a>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="report-section split-section">
+          <div class="filter-panel">
+            <h2>Campanhas paradas</h2>
+            <p>Encontre mesas sem novas sessões no período informado.</p>
+            <mat-form-field appearance="outline">
+              <mat-label>Sem atividade há (dias)</mat-label>
+              <input matInput type="number" min="1" [(ngModel)]="dias" />
+            </mat-form-field>
+            <button mat-flat-button color="primary" (click)="carregarCampanhasParadas()">
+              Consultar
+            </button>
+          </div>
+
+          <div class="report-result">
+            @if (carregando['paradas']) {
+              <div class="loading"><mat-spinner diameter="32"></mat-spinner></div>
+            } @else if (erros['paradas']) {
+              <div class="report-error">{{ erros['paradas'] }}</div>
+            } @else if (campanhasParadas.length === 0) {
+              <div class="empty">Nenhuma campanha parada neste período.</div>
+            } @else {
+              <div class="compact-list">
+                @for (campanha of campanhasParadas; track campanha.idCampanha) {
+                  <a [routerLink]="['/campanhas', campanha.idCampanha]">
+                    <span><mat-icon>pause_circle</mat-icon>{{ campanha.nome }}</span>
+                    <small>{{ campanha.ultimaSessao ? (campanha.ultimaSessao | date:'dd/MM/yyyy') : 'Sem sessões' }}</small>
+                  </a>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <section class="report-section split-section">
+          <div class="filter-panel">
+            <h2>Personagens assíduos</h2>
+            <p>Quem esteve presente em todas as sessões da campanha.</p>
+            <mat-form-field appearance="outline">
+              <mat-label>Campanha</mat-label>
+              <mat-select [(ngModel)]="campanhaSelecionada" (selectionChange)="carregarAssiduos()">
+                @for (campanha of campanhas; track campanha.idCampanha) {
+                  <mat-option [value]="campanha.idCampanha">{{ campanha.nome }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <div class="report-result">
+            @if (carregando['assiduos']) {
+              <div class="loading"><mat-spinner diameter="32"></mat-spinner></div>
+            } @else if (erros['assiduos']) {
+              <div class="report-error">{{ erros['assiduos'] }}</div>
+            } @else if (assiduos.length === 0) {
+              <div class="empty">Nenhum personagem compareceu a todas as sessões.</div>
+            } @else {
+              <div class="compact-list">
+                @for (personagem of assiduos; track personagem.idPersonagem) {
+                  <a [routerLink]="['/personagens', personagem.idPersonagem]">
+                    <span><mat-icon>military_tech</mat-icon>{{ personagem.nome }}</span>
+                    <mat-icon>chevron_right</mat-icon>
+                  </a>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Participantes">
+      <div class="tab-content">
+        <section class="report-section">
+          <div class="section-heading">
+            <div>
+              <h2>Mestres e jogadores</h2>
+              <p>Participantes que conduzem campanhas ou possuem personagens.</p>
+            </div>
+            <button mat-button (click)="carregarMestresEJogadores()"><mat-icon>refresh</mat-icon>Atualizar</button>
+          </div>
+
+          @if (carregando['mestres']) {
+            <div class="loading"><mat-spinner diameter="36"></mat-spinner></div>
+          } @else if (erros['mestres']) {
+            <div class="report-error">{{ erros['mestres'] }}</div>
+          } @else if (mestresEJogadores.length === 0) {
+            <div class="empty">Nenhum usuário atua simultaneamente como Mestre e Jogador.</div>
+          } @else {
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Participante</th><th>Campanhas como Mestre</th><th>Personagens</th></tr></thead>
+                <tbody>
+                  @for (usuario of mestresEJogadores; track usuario.idUsuario) {
+                    <tr>
+                      <td>{{ usuario.nome }}</td>
+                      <td>{{ usuario.campanhasComoMestre }}</td>
+                      <td>{{ usuario.personagens }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        <section class="report-section split-section">
+          <div class="filter-panel">
+            <h2>Inventário por participante</h2>
+            <p>Quantidade total e variedade de itens dos personagens de cada usuário.</p>
+            <mat-form-field appearance="outline">
+              <mat-label>Participante</mat-label>
+              <mat-select [(ngModel)]="usuarioSelecionado" (selectionChange)="carregarInventario()">
+                @for (usuario of usuarios; track usuario.idUsuario) {
+                  <mat-option [value]="usuario.idUsuario">{{ usuario.nome }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <div class="report-result">
+            @if (carregando['inventario']) {
+              <div class="loading"><mat-spinner diameter="32"></mat-spinner></div>
+            } @else if (erros['inventario']) {
+              <div class="report-error">{{ erros['inventario'] }}</div>
+            } @else if (inventario.length === 0) {
+              <div class="empty">Nenhum item encontrado nos personagens deste participante.</div>
+            } @else {
+              <div class="compact-list">
+                @for (personagem of inventario; track personagem.idPersonagem) {
+                  <a [routerLink]="['/personagens', personagem.idPersonagem]">
+                    <span>
+                      <mat-icon>backpack</mat-icon>
+                      {{ personagem.nome }}
+                    </span>
+                    <small>{{ personagem.tiposDeItem }} tipos · {{ personagem.totalItens }} unidades</small>
+                  </a>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Itens">
+      <div class="tab-content">
+        <section class="report-section">
+          <div class="section-heading ranking-heading">
+            <div>
+              <h2>Itens mais possuídos</h2>
+              <p>Itens com maior presença nos inventários dos personagens.</p>
+            </div>
+            <div class="inline-filter">
+              <mat-form-field appearance="outline">
+                <mat-label>Limite</mat-label>
+                <input matInput type="number" min="1" [(ngModel)]="limite" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" (click)="carregarRanking()">Consultar</button>
+            </div>
+          </div>
+
+          @if (carregando['ranking']) {
+            <div class="loading"><mat-spinner diameter="36"></mat-spinner></div>
+          } @else if (erros['ranking']) {
+            <div class="report-error">{{ erros['ranking'] }}</div>
+          } @else if (rankingItens.length === 0) {
+            <div class="empty">Nenhum item consta em inventários.</div>
+          } @else {
+            <div class="ranking-list">
+              @for (item of rankingItens; track item.idItem; let indice = $index) {
+                <div class="ranking-row">
+                  <strong class="position">#{{ indice + 1 }}</strong>
+                  <div>
+                    <b>{{ item.nome }}</b>
+                    <small>{{ item.personagens }} personagem(ns) possuem este item</small>
+                  </div>
+                  <span>{{ item.quantidadeTotal }} unidades</span>
+                  <a mat-icon-button routerLink="/compendio" aria-label="Abrir compêndio">
+                    <mat-icon>open_in_new</mat-icon>
+                  </a>
+                </div>
+              }
+            </div>
+          }
+        </section>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</div>
