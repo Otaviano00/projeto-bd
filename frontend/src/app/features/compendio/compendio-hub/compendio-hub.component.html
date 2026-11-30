@@ -1,0 +1,371 @@
+<div class="page-container">
+  <!-- Header da Página -->
+  <header class="page-header">
+    <div class="title-group">
+      <h1 class="page-title">
+        <mat-icon class="title-icon">menu_book</mat-icon>
+        Compêndio & Biblioteca
+      </h1>
+      <p class="page-subtitle">Sistemas de regras, biblioteca de itens, monstros, NPCs e cenários do universo</p>
+    </div>
+  </header>
+
+  <!-- Barra de Pesquisa Rápida -->
+  <div class="toolbar-search">
+    <div class="search-box">
+      <mat-icon class="search-icon">search</mat-icon>
+      <input
+        type="text"
+        placeholder="Buscar no compêndio..."
+        [(ngModel)]="termoBusca"
+        class="search-input"
+      />
+      @if (termoBusca) {
+        <button mat-icon-button (click)="termoBusca = ''" class="clear-btn">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Abas do Compêndio -->
+  <mat-card class="compendio-card">
+    <mat-tab-group animationDuration="200ms" class="compendio-tabs">
+
+      <!-- ABA 1: SISTEMAS DE REGRAS -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon class="tab-icon">casino</mat-icon>
+          Sistemas ({{ sistemas.length }})
+        </ng-template>
+
+        <div class="tab-body">
+          <div class="tab-action-bar">
+            <div class="action-info">
+              <h3>Sistemas de Regras & Modelos de Fichas</h3>
+              <p>Gerencie livros, edições e templates em branco para distribuição.</p>
+            </div>
+            <button mat-flat-button color="primary" (click)="abrirDialogSistema()">
+              <mat-icon>add</mat-icon>
+              Novo Sistema
+            </button>
+          </div>
+
+          <div class="cards-grid">
+            @for (s of sistemasFiltrados; track s.idSistema) {
+              <mat-card class="entity-card">
+                <mat-card-header>
+                  <mat-icon mat-card-avatar class="card-avatar">casino</mat-icon>
+                  <mat-card-title>{{ s.nome }}</mat-card-title>
+                  <mat-card-subtitle>
+                    @if (s.editora) { {{ s.editora }} }
+                    @if (s.edicao) { ({{ s.edicao }}) }
+                  </mat-card-subtitle>
+                </mat-card-header>
+
+                <mat-card-content class="card-text">
+                  @if (s.livroRegras) {
+                    <p class="book-info">
+                      <mat-icon class="mini-icon">auto_stories</mat-icon>
+                      <strong>Livro:</strong> {{ s.livroRegras }}
+                    </p>
+                  }
+                </mat-card-content>
+
+                <mat-card-actions align="end" class="card-actions">
+                  <button
+                    mat-stroked-button
+                    color="primary"
+                    (click)="gerenciarTemplatesFicha(s)"
+                    matTooltip="Modelos de ficha em PDF/Imagem"
+                  >
+                    <mat-icon>file_present</mat-icon>
+                    Templates de Ficha
+                  </button>
+                  <button mat-icon-button (click)="abrirDialogSistema(s)" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button mat-icon-button color="warn" (click)="excluirSistema(s)" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+        </div>
+      </mat-tab>
+
+      <!-- ABA 2: ITENS -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon class="tab-icon">shield</mat-icon>
+          Itens ({{ itens.length }})
+        </ng-template>
+
+        <div class="tab-body">
+          <div class="tab-action-bar">
+            <div class="action-info">
+              <h3>Catálogo de Armas, Armaduras e Espólios</h3>
+              <p>Itens disponíveis para inclusão em inventários e campanhas.</p>
+            </div>
+            <button mat-flat-button color="primary" (click)="abrirDialogItem()">
+              <mat-icon>add</mat-icon>
+              Novo Item
+            </button>
+          </div>
+
+          <div class="cards-grid">
+            @for (i of itensFiltrados; track i.idItem) {
+              <mat-card class="entity-card with-media">
+                <div class="media-banner">
+                  @if (i.temImagem) {
+                    <img [src]="arquivoService.getImagemUrl('itens', i.idItem!)" alt="{{ i.nome }}" class="media-img" />
+                  } @else {
+                    <div class="media-placeholder">
+                      <mat-icon>shield</mat-icon>
+                    </div>
+                  }
+                  <div class="media-hover-actions">
+                    <button mat-mini-fab color="primary" (click)="alterarImagem('itens', i.idItem!, i.nome)" matTooltip="Alterar imagem">
+                      <mat-icon>photo_camera</mat-icon>
+                    </button>
+                    @if (i.temImagem) {
+                      <button mat-mini-fab color="warn" (click)="removerImagem('itens', i.idItem!)" matTooltip="Remover imagem">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <mat-card-header>
+                  <mat-card-title>{{ i.nome }}</mat-card-title>
+                  <mat-card-subtitle>Item #{{ i.idItem }}</mat-card-subtitle>
+                </mat-card-header>
+
+                <mat-card-content class="card-text">
+                  @if (i.descricao) {
+                    <p class="desc">{{ i.descricao }}</p>
+                  }
+                  @if (i.historia) {
+                    <p class="lore"><em>{{ i.historia }}</em></p>
+                  }
+                </mat-card-content>
+
+                <mat-card-actions align="end" class="card-actions">
+                  <button mat-icon-button (click)="abrirDialogItem(i)" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button mat-icon-button color="warn" (click)="excluirItem(i)" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+        </div>
+      </mat-tab>
+
+      <!-- ABA 3: MONSTROS -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon class="tab-icon">pest_control</mat-icon>
+          Monstros ({{ monstros.length }})
+        </ng-template>
+
+        <div class="tab-body">
+          <div class="tab-action-bar">
+            <div class="action-info">
+              <h3>Bestiário de Criaturas e Ameaças</h3>
+              <p>Oponentes, feras e antagonistas prontos para encontros de combate.</p>
+            </div>
+            <button mat-flat-button color="primary" (click)="abrirDialogMonstro()">
+              <mat-icon>add</mat-icon>
+              Novo Monstro
+            </button>
+          </div>
+
+          <div class="cards-grid">
+            @for (m of monstrosFiltrados; track m.idMonstro) {
+              <mat-card class="entity-card with-media">
+                <div class="media-banner">
+                  @if (m.temImagem) {
+                    <img [src]="arquivoService.getImagemUrl('monstros', m.idMonstro!)" alt="{{ m.nome }}" class="media-img" />
+                  } @else {
+                    <div class="media-placeholder">
+                      <mat-icon>pest_control</mat-icon>
+                    </div>
+                  }
+                  <div class="media-hover-actions">
+                    <button mat-mini-fab color="primary" (click)="alterarImagem('monstros', m.idMonstro!, m.nome)" matTooltip="Alterar imagem">
+                      <mat-icon>photo_camera</mat-icon>
+                    </button>
+                    @if (m.temImagem) {
+                      <button mat-mini-fab color="warn" (click)="removerImagem('monstros', m.idMonstro!)" matTooltip="Remover imagem">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <mat-card-header>
+                  <mat-card-title>{{ m.nome }}</mat-card-title>
+                  <mat-card-subtitle>Monstro #{{ m.idMonstro }}</mat-card-subtitle>
+                </mat-card-header>
+
+                <mat-card-content class="card-text">
+                  <p class="desc">{{ m.descricao }}</p>
+                  @if (m.historia) {
+                    <p class="lore"><em>{{ m.historia }}</em></p>
+                  }
+                </mat-card-content>
+
+                <mat-card-actions align="end" class="card-actions">
+                  <button mat-icon-button (click)="abrirDialogMonstro(m)" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button mat-icon-button color="warn" (click)="excluirMonstro(m)" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+        </div>
+      </mat-tab>
+
+      <!-- ABA 4: NPCS -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon class="tab-icon">person</mat-icon>
+          NPCs ({{ npcs.length }})
+        </ng-template>
+
+        <div class="tab-body">
+          <div class="tab-action-bar">
+            <div class="action-info">
+              <h3>Personagens do Mestre (Compêndio Geral)</h3>
+              <p>Figuras notáveis, vilões e aliados utilizáveis em qualquer campanha.</p>
+            </div>
+            <button mat-flat-button color="primary" (click)="abrirDialogNpc()">
+              <mat-icon>add</mat-icon>
+              Novo NPC
+            </button>
+          </div>
+
+          <div class="cards-grid">
+            @for (n of npcsFiltrados; track n.idNpc) {
+              <mat-card class="entity-card with-media">
+                <div class="media-banner">
+                  @if (n.temImagem) {
+                    <img [src]="arquivoService.getImagemUrl('npcs', n.idNpc!)" alt="{{ n.nome }}" class="media-img" />
+                  } @else {
+                    <div class="media-placeholder">
+                      <mat-icon>person</mat-icon>
+                    </div>
+                  }
+                  <div class="media-hover-actions">
+                    <button mat-mini-fab color="primary" (click)="alterarImagem('npcs', n.idNpc!, n.nome)" matTooltip="Alterar imagem">
+                      <mat-icon>photo_camera</mat-icon>
+                    </button>
+                    @if (n.temImagem) {
+                      <button mat-mini-fab color="warn" (click)="removerImagem('npcs', n.idNpc!)" matTooltip="Remover imagem">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <mat-card-header>
+                  <mat-card-title>{{ n.nome }}</mat-card-title>
+                  <mat-card-subtitle>NPC #{{ n.idNpc }}</mat-card-subtitle>
+                </mat-card-header>
+
+                <mat-card-content class="card-text">
+                  <p class="desc">{{ n.descricao }}</p>
+                  @if (n.historia) {
+                    <p class="lore"><em>{{ n.historia }}</em></p>
+                  }
+                </mat-card-content>
+
+                <mat-card-actions align="end" class="card-actions">
+                  <button mat-icon-button (click)="abrirDialogNpc(n)" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button mat-icon-button color="warn" (click)="excluirNpc(n)" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+        </div>
+      </mat-tab>
+
+      <!-- ABA 5: CENÁRIOS -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <mat-icon class="tab-icon">map</mat-icon>
+          Cenários ({{ cenarios.length }})
+        </ng-template>
+
+        <div class="tab-body">
+          <div class="tab-action-bar">
+            <div class="action-info">
+              <h3>Locais, Masmorras e Regiões do Mundo</h3>
+              <p>Locações geográficas e mapas disponíveis para as aventuras.</p>
+            </div>
+            <button mat-flat-button color="primary" (click)="abrirDialogCenario()">
+              <mat-icon>add</mat-icon>
+              Novo Cenário
+            </button>
+          </div>
+
+          <div class="cards-grid">
+            @for (c of cenariosFiltrados; track c.idCenario) {
+              <mat-card class="entity-card with-media">
+                <div class="media-banner">
+                  @if (c.temImagem) {
+                    <img [src]="arquivoService.getImagemUrl('cenarios', c.idCenario!)" alt="{{ c.nome }}" class="media-img" />
+                  } @else {
+                    <div class="media-placeholder">
+                      <mat-icon>map</mat-icon>
+                    </div>
+                  }
+                  <div class="media-hover-actions">
+                    <button mat-mini-fab color="primary" (click)="alterarImagem('cenarios', c.idCenario!, c.nome)" matTooltip="Alterar imagem">
+                      <mat-icon>photo_camera</mat-icon>
+                    </button>
+                    @if (c.temImagem) {
+                      <button mat-mini-fab color="warn" (click)="removerImagem('cenarios', c.idCenario!)" matTooltip="Remover imagem">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <mat-card-header>
+                  <mat-card-title>{{ c.nome }}</mat-card-title>
+                  <mat-card-subtitle>Cenário #{{ c.idCenario }}</mat-card-subtitle>
+                </mat-card-header>
+
+                <mat-card-content class="card-text">
+                  <p class="desc">{{ c.descricao }}</p>
+                </mat-card-content>
+
+                <mat-card-actions align="end" class="card-actions">
+                  <button mat-icon-button (click)="abrirDialogCenario(c)" matTooltip="Editar">
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button mat-icon-button color="warn" (click)="excluirCenario(c)" matTooltip="Excluir">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+        </div>
+      </mat-tab>
+
+    </mat-tab-group>
+  </mat-card>
+</div>

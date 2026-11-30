@@ -1,0 +1,146 @@
+<div class="page-container">
+  <!-- Header da Página -->
+  <header class="page-header">
+    <div class="title-group">
+      <h1 class="page-title">
+        <mat-icon class="title-icon">auto_stories</mat-icon>
+        Diário de Anotações
+      </h1>
+      <p class="page-subtitle">
+        Notas, pistas, segredos e diário de bordo de <strong>{{ userContext.currentUserName() }}</strong>
+      </p>
+    </div>
+
+    <div class="actions-group">
+      <button
+        mat-flat-button
+        color="primary"
+        (click)="abrirDialogNovaAnotacao()"
+        [disabled]="!userContext.isAuthenticated()"
+        class="btn-create"
+      >
+        <mat-icon>note_add</mat-icon>
+        Nova Anotação
+      </button>
+    </div>
+  </header>
+
+  @if (!userContext.isAuthenticated()) {
+    <div class="unauthenticated-box">
+      <mat-icon class="auth-icon">account_circle</mat-icon>
+      <h3>Nenhum usuário ativo selecionado</h3>
+      <p>Utilize o seletor no canto superior direito da barra de navegação para escolher um usuário e acessar seu diário.</p>
+    </div>
+  } @else {
+    <!-- Barra de Filtros e Pesquisa -->
+    <div class="toolbar-filter">
+      <div class="search-box">
+        <mat-icon class="search-icon">search</mat-icon>
+        <input
+          type="text"
+          placeholder="Buscar no diário por título ou conteúdo..."
+          [(ngModel)]="termoBusca"
+          class="search-input"
+        />
+        @if (termoBusca) {
+          <button mat-icon-button (click)="termoBusca = ''" class="clear-btn">
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </div>
+
+      <mat-button-toggle-group [(ngModel)]="filtroVisibilidade" aria-label="Filtro de visibilidade">
+        <mat-button-toggle value="TODAS">Todas</mat-button-toggle>
+        <mat-button-toggle value="PRIVADA">Privadas</mat-button-toggle>
+        <mat-button-toggle value="PUBLICO">Públicas</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+
+    <!-- Loading State -->
+    @if (carregando) {
+      <div class="loading-state">
+        <mat-spinner diameter="44"></mat-spinner>
+        <p>Carregando anotações do diário...</p>
+      </div>
+    }
+
+    <!-- Empty State -->
+    @if (!carregando && anotacoesFiltradas.length === 0) {
+      <div class="empty-state">
+        <mat-icon class="empty-icon">edit_note</mat-icon>
+        <h3>Nenhuma anotação encontrada</h3>
+        <p>
+          @if (termoBusca || filtroVisibilidade !== 'TODAS') {
+            Nenhuma nota corresponde ao filtro de busca.
+          } @else {
+            Seu diário está em branco. Registre sua primeira anotação ou descoberta!
+          }
+        </p>
+        @if (!termoBusca && filtroVisibilidade === 'TODAS') {
+          <button mat-flat-button color="primary" (click)="abrirDialogNovaAnotacao()">
+            <mat-icon>note_add</mat-icon>
+            Escrever Primeira Nota
+          </button>
+        }
+      </div>
+    }
+
+    <!-- Grid de Anotações -->
+    @if (!carregando && anotacoesFiltradas.length > 0) {
+      <div class="notes-grid">
+        @for (a of anotacoesFiltradas; track a.id?.numeroAnotacao) {
+          <mat-card class="note-card">
+            <mat-card-header class="note-header">
+              <div class="badge-row">
+                <span class="note-number">#{{ a.id?.numeroAnotacao }}</span>
+                <span
+                  class="vis-badge"
+                  [class.privada]="a.visibilidade === 'PRIVADA'"
+                  [class.publica]="a.visibilidade === 'PUBLICO'"
+                >
+                  <mat-icon class="vis-icon">{{ a.visibilidade === 'PRIVADA' ? 'lock' : 'public' }}</mat-icon>
+                  {{ a.visibilidade }}
+                </span>
+              </div>
+              <mat-card-title class="note-title">{{ a.titulo }}</mat-card-title>
+            </mat-card-header>
+
+            <mat-card-content class="note-body">
+              <p class="note-content-text">{{ a.conteudo || 'Sem conteúdo escrito.' }}</p>
+
+              <div class="note-dates">
+                <span>
+                  <mat-icon class="date-icon">event</mat-icon>
+                  {{ a.createdAt | date:'dd/MM/yyyy HH:mm' }}
+                </span>
+                @if (a.updatedAt && a.updatedAt !== a.createdAt) {
+                  <span class="updated-text">
+                    (Editada: {{ a.updatedAt | date:'dd/MM/yyyy HH:mm' }})
+                  </span>
+                }
+              </div>
+            </mat-card-content>
+
+            <mat-card-actions align="end" class="note-actions">
+              <button
+                mat-icon-button
+                color="warn"
+                matTooltip="Excluir nota"
+                (click)="confirmarExclusao(a)"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+              <button
+                mat-icon-button
+                matTooltip="Editar nota"
+                (click)="abrirDialogEditarAnotacao(a)"
+              >
+                <mat-icon>edit</mat-icon>
+              </button>
+            </mat-card-actions>
+          </mat-card>
+        }
+      </div>
+    }
+  }
+</div>

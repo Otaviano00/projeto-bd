@@ -1,0 +1,103 @@
+.navbar-toolbar {
+  display: flex;
+  align-items: center;
+  padding: 0 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background: #3b1b24; /* Tom medieval escuro / RPG */
+  color: #fff;
+}
+
+.logo-area {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  margin-right: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+
+  .logo-icon {
+    font-size: 28px;
+    width: 28px;
+    height: 28px;
+    color: #e5b869; /* Dourado RPG */
+  }
+
+  .logo-text {
+    font-size: 1.25rem;
+  }
+}
+
+.nav-links {
+  display: flex;
+  gap: 0.5rem;
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.85);
+
+    &:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    &.active-link {
+      color: #e5b869;
+      background: rgba(229, 184, 105, 0.12);
+      font-weight: 600;
+    }
+  }
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.user-selector-area {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+
+  .user-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: #e5b869;
+  }
+
+  .label-user {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.75);
+  }
+
+  .custom-user-select {
+    background: #2a131a;
+    color: #fff;
+    border: 1px solid #e5b869;
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    outline: none;
+
+    option {
+      background: #2a131a;
+      color: #fff;
+    }
+  }
+
+  .no-user {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.6);
+  }
+}

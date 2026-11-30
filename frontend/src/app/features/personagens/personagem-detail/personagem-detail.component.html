@@ -1,0 +1,305 @@
+<div class="detail-container">
+  <!-- Navegação de volta -->
+  <div class="breadcrumb-nav">
+    <a routerLink="/personagens" class="back-link">
+      <mat-icon>arrow_back</mat-icon>
+      Voltar para Personagens
+    </a>
+  </div>
+
+  @if (carregando) {
+    <div class="loading-state">
+      <mat-spinner diameter="44"></mat-spinner>
+      <p>Carregando dados do personagem...</p>
+    </div>
+  } @else if (personagem) {
+    <!-- Card de Cabeçalho do Personagem -->
+    <header class="character-header-card">
+      <div class="header-content">
+        <!-- Avatar / Foto com Ações de Upload BLOB -->
+        <div class="avatar-container">
+          @if (personagem.temImagem) {
+            <img
+              [src]="arquivoService.getImagemUrl('personagens', personagem.idPersonagem!)"
+              alt="{{ personagem.nome }}"
+              class="avatar-photo"
+            />
+          } @else {
+            <div class="avatar-placeholder">
+              <mat-icon>person</mat-icon>
+            </div>
+          }
+
+          <div class="avatar-actions">
+            <button
+              mat-mini-fab
+              color="primary"
+              (click)="alterarAvatar()"
+              matTooltip="Enviar/Alterar foto (Upload BLOB no MySQL)"
+              class="btn-avatar"
+            >
+              <mat-icon>photo_camera</mat-icon>
+            </button>
+            @if (personagem.temImagem) {
+              <button
+                mat-mini-fab
+                color="warn"
+                (click)="removerAvatar()"
+                matTooltip="Remover foto"
+                class="btn-avatar"
+              >
+                <mat-icon>delete</mat-icon>
+              </button>
+            }
+          </div>
+        </div>
+
+        <!-- Dados Textuais do Personagem -->
+        <div class="info-container">
+          <div class="title-row">
+            <h1 class="char-title">{{ personagem.nome }}</h1>
+            <span class="status-badge" [class.ativo]="personagem.status === 'ATIVO'" [class.inativo]="personagem.status === 'INATIVO'">
+              {{ personagem.status }}
+            </span>
+          </div>
+
+          <div class="meta-row">
+            <span class="meta-item">
+              <mat-icon class="meta-icon">account_circle</mat-icon>
+              <strong>Jogador:</strong> {{ nomeDono }}
+            </span>
+            <span class="meta-item">
+              <mat-icon class="meta-icon">calendar_today</mat-icon>
+              <strong>Criado em:</strong> {{ personagem.createdAt ? (personagem.createdAt | date:'dd/MM/yyyy HH:mm') : 'N/D' }}
+            </span>
+            <span class="meta-item">
+              <mat-icon class="meta-icon">pin</mat-icon>
+              ID #{{ personagem.idPersonagem }}
+            </span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <a mat-stroked-button [routerLink]="['/personagens', personagem.idPersonagem, 'editar']">
+            <mat-icon>edit</mat-icon>
+            Editar Cadastro
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Abas de Conteúdo: Inventário, Fichas & Regras, Histórico de Sessões -->
+    <mat-card class="content-tabs-card">
+      <mat-tab-group animationDuration="200ms" class="char-tabs">
+
+        <!-- ABA 1: INVENTÁRIO & ITENS -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="tab-icon">backpack</mat-icon>
+            Inventário ({{ itens.length }})
+          </ng-template>
+
+          <div class="tab-body">
+            <div class="tab-action-bar">
+              <div class="action-info">
+                <h3>Equipamentos, Armas e Recursos</h3>
+                <p>Gerencie itens e transfira recursos entre personagens com transações atômicas no banco.</p>
+              </div>
+
+              <button mat-flat-button color="primary" (click)="abrirDialogAdicionarItem()">
+                <mat-icon>add</mat-icon>
+                Adicionar Item
+              </button>
+            </div>
+
+            @if (itens.length === 0) {
+              <div class="empty-tab">
+                <mat-icon class="empty-icon">backpack</mat-icon>
+                <p>Este personagem não possui nenhum item no inventário.</p>
+                <button mat-flat-button color="primary" (click)="abrirDialogAdicionarItem()">
+                  Adicionar Primeiro Item
+                </button>
+              </div>
+            } @else {
+              <div class="items-grid">
+                @for (item of itens; track item.idItem) {
+                  <mat-card class="item-card">
+                    <mat-card-header>
+                      <mat-icon mat-card-avatar class="item-icon">shield</mat-icon>
+                      <mat-card-title>{{ item.nome }}</mat-card-title>
+                      <mat-card-subtitle>Item #{{ item.idItem }}</mat-card-subtitle>
+                    </mat-card-header>
+
+                    <mat-card-content>
+                      @if (item.descricao) {
+                        <p class="item-desc">{{ item.descricao }}</p>
+                      }
+                      @if (item.historia) {
+                        <p class="item-lore"><em>{{ item.historia }}</em></p>
+                      }
+                    </mat-card-content>
+
+                    <mat-card-actions align="end" class="item-actions">
+                      <button
+                        mat-button
+                        color="warn"
+                        matTooltip="Remover do inventário"
+                        (click)="removerItemDoInventario(item)"
+                      >
+                        <mat-icon>delete_outline</mat-icon>
+                        Remover
+                      </button>
+
+                      <button
+                        mat-flat-button
+                        color="accent"
+                        (click)="abrirDialogTransferirItem(item)"
+                        matTooltip="Transferir unidades para outro personagem via transação segura"
+                      >
+                        <mat-icon>swap_horiz</mat-icon>
+                        Transferir
+                      </button>
+                    </mat-card-actions>
+                  </mat-card>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+
+        <!-- ABA 2: SISTEMAS & FICHAS PDF -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="tab-icon">description</mat-icon>
+            Fichas e Sistemas ({{ sistemas.length }})
+          </ng-template>
+
+          <div class="tab-body">
+            <div class="tab-action-bar">
+              <div class="action-info">
+                <h3>Sistemas de Regras Vinculados</h3>
+                <p>Fichas em PDF ou imagem salvas como BLOB no MySQL para cada sistema de RPG associado.</p>
+              </div>
+
+              <button mat-flat-button color="primary" (click)="abrirDialogVincularSistema()">
+                <mat-icon>add_link</mat-icon>
+                Vincular Sistema
+              </button>
+            </div>
+
+            @if (sistemas.length === 0) {
+              <div class="empty-tab">
+                <mat-icon class="empty-icon">casino</mat-icon>
+                <p>Nenhum sistema de regras vinculado a este personagem.</p>
+                <button mat-flat-button color="primary" (click)="abrirDialogVincularSistema()">
+                  Vincular Primeiro Sistema
+                </button>
+              </div>
+            } @else {
+              <div class="systems-grid">
+                @for (s of sistemas; track s.idSistema) {
+                  <mat-card class="system-card">
+                    <mat-card-header>
+                      <mat-icon mat-card-avatar class="sys-icon">casino</mat-icon>
+                      <mat-card-title>{{ s.nome }}</mat-card-title>
+                      <mat-card-subtitle>
+                        @if (s.editora) { {{ s.editora }} }
+                        @if (s.edicao) { - {{ s.edicao }} }
+                      </mat-card-subtitle>
+                    </mat-card-header>
+
+                    <mat-card-content class="system-content">
+                      <div class="sheet-status-box">
+                        <mat-icon class="sheet-icon">picture_as_pdf</mat-icon>
+                        <div class="sheet-info">
+                          <strong>Ficha do Personagem</strong>
+                          <span>Armazenada em MEDIUMBLOB</span>
+                        </div>
+                      </div>
+                    </mat-card-content>
+
+                    <mat-card-actions class="system-actions">
+                      <button
+                        mat-flat-button
+                        color="primary"
+                        (click)="abrirVisualizadorFicha(s)"
+                      >
+                        <mat-icon>visibility</mat-icon>
+                        Ver Ficha
+                      </button>
+
+                      <button
+                        mat-stroked-button
+                        (click)="uploadFicha(s)"
+                        matTooltip="Fazer upload de arquivo PDF ou imagem da ficha"
+                      >
+                        <mat-icon>upload</mat-icon>
+                        Upload Ficha
+                      </button>
+
+                      <button
+                        mat-icon-button
+                        color="warn"
+                        (click)="desvincularSistema(s)"
+                        matTooltip="Desvincular sistema deste personagem"
+                      >
+                        <mat-icon>link_off</mat-icon>
+                      </button>
+                    </mat-card-actions>
+                  </mat-card>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+
+        <!-- ABA 3: SESSÕES PARTICIPADAS -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="tab-icon">history_edu</mat-icon>
+            Presenças em Sessões ({{ sessoes.length }})
+          </ng-template>
+
+          <div class="tab-body">
+            <div class="tab-action-bar">
+              <div class="action-info">
+                <h3>Histórico de Participações</h3>
+                <p>Sessões em que este herói esteve presente na mesa.</p>
+              </div>
+            </div>
+
+            @if (sessoes.length === 0) {
+              <div class="empty-tab">
+                <mat-icon class="empty-icon">history_edu</mat-icon>
+                <p>Este personagem ainda não participou de nenhuma sessão registrada.</p>
+              </div>
+            } @else {
+              <div class="sessions-list">
+                @for (sessao of sessoes; track sessao.id?.numeroSessao) {
+                  <div class="session-history-item">
+                    <div class="session-badge">
+                      #{{ sessao.id?.numeroSessao }}
+                    </div>
+                    <div class="session-details">
+                      <div class="session-meta">
+                        <span class="session-campanha">Campanha ID: #{{ sessao.id?.idCampanha }}</span>
+                        <span class="session-date">
+                          <mat-icon class="mini-icon">event</mat-icon>
+                          {{ sessao.dataHora | date:'dd/MM/yyyy HH:mm' }}
+                        </span>
+                      </div>
+                      @if (sessao.resumoNarrativo) {
+                        <p class="session-text">{{ sessao.resumoNarrativo }}</p>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+
+      </mat-tab-group>
+    </mat-card>
+  }
+</div>

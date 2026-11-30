@@ -1,0 +1,154 @@
+<div class="page-container">
+  <!-- Header da Página -->
+  <header class="page-header">
+    <div class="title-group">
+      <h1 class="page-title">
+        <mat-icon class="title-icon">groups</mat-icon>
+        Personagens de RPG
+      </h1>
+      <p class="page-subtitle">Heróis, aventureiros, avatares e inventários</p>
+    </div>
+
+    <div class="actions-group">
+      <a mat-flat-button color="primary" routerLink="/personagens/novo" class="btn-create">
+        <mat-icon>person_add</mat-icon>
+        Novo Personagem
+      </a>
+    </div>
+  </header>
+
+  <!-- Barra de Filtros e Pesquisa -->
+  <div class="toolbar-filter">
+    <div class="search-box">
+      <mat-icon class="search-icon">search</mat-icon>
+      <input
+        type="text"
+        placeholder="Buscar por nome ou jogador..."
+        [(ngModel)]="termoBusca"
+        class="search-input"
+      />
+      @if (termoBusca) {
+        <button mat-icon-button (click)="termoBusca = ''" class="clear-btn">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </div>
+
+    <div class="filter-controls">
+      @if (userContext.isAuthenticated()) {
+        <mat-checkbox [(ngModel)]="apenasMeus" class="meus-check">
+          Apenas meus personagens
+        </mat-checkbox>
+      }
+
+      <mat-button-toggle-group [(ngModel)]="filtroStatus" aria-label="Filtro de status">
+        <mat-button-toggle value="TODOS">Todos</mat-button-toggle>
+        <mat-button-toggle value="ATIVO">Ativos</mat-button-toggle>
+        <mat-button-toggle value="INATIVO">Inativos</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  @if (carregando) {
+    <div class="loading-state">
+      <mat-spinner diameter="44"></mat-spinner>
+      <p>Carregando personagens...</p>
+    </div>
+  }
+
+  <!-- Empty State -->
+  @if (!carregando && personagensFiltrados.length === 0) {
+    <div class="empty-state">
+      <mat-icon class="empty-icon">person_off</mat-icon>
+      <h3>Nenhum personagem encontrado</h3>
+      <p>
+        @if (termoBusca || filtroStatus !== 'TODOS' || apenasMeus) {
+          Tente ajustar os filtros ou a busca.
+        } @else {
+          Crie seu primeiro personagem para começar a jogar!
+        }
+      </p>
+      @if (!termoBusca && filtroStatus === 'TODOS' && !apenasMeus) {
+        <a mat-flat-button color="primary" routerLink="/personagens/novo">
+          <mat-icon>person_add</mat-icon>
+          Criar Personagem
+        </a>
+      }
+    </div>
+  }
+
+  <!-- Grid de Cards de Personagens -->
+  @if (!carregando && personagensFiltrados.length > 0) {
+    <div class="characters-grid">
+      @for (p of personagensFiltrados; track p.idPersonagem) {
+        <mat-card class="character-card" [class.inativo]="p.status === 'INATIVO'">
+          <div class="avatar-banner">
+            @if (p.temImagem) {
+              <img
+                [src]="arquivoService.getImagemUrl('personagens', p.idPersonagem!)"
+                alt="{{ p.nome }}"
+                class="avatar-img"
+              />
+            } @else {
+              <div class="avatar-placeholder">
+                <mat-icon>person</mat-icon>
+              </div>
+            }
+          </div>
+
+          <mat-card-header>
+            <mat-card-title class="card-title">
+              <span class="char-name" [routerLink]="['/personagens', p.idPersonagem]">
+                {{ p.nome }}
+              </span>
+              <span class="status-badge" [class.ativo]="p.status === 'ATIVO'" [class.inativo]="p.status === 'INATIVO'">
+                {{ p.status }}
+              </span>
+            </mat-card-title>
+          </mat-card-header>
+
+          <mat-card-content class="card-content">
+            <div class="meta-row">
+              <span class="meta-item">
+                <mat-icon class="meta-icon">account_circle</mat-icon>
+                <strong>Jogador:</strong> {{ getNomeDono(p) }}
+              </span>
+              <span class="meta-item">
+                <mat-icon class="meta-icon">calendar_today</mat-icon>
+                <strong>Criado em:</strong> {{ p.createdAt ? (p.createdAt | date:'dd/MM/yyyy') : 'N/D' }}
+              </span>
+            </div>
+          </mat-card-content>
+
+          <mat-card-actions align="end" class="card-actions">
+            <button
+              mat-icon-button
+              color="warn"
+              matTooltip="Excluir personagem"
+              (click)="confirmarExclusao(p, $event)"
+            >
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+            <a
+              mat-icon-button
+              matTooltip="Editar dados do personagem"
+              [routerLink]="['/personagens', p.idPersonagem, 'editar']"
+            >
+              <mat-icon>edit</mat-icon>
+            </a>
+            <a
+              mat-flat-button
+              color="primary"
+              [routerLink]="['/personagens', p.idPersonagem]"
+              class="btn-ficha"
+            >
+              <mat-icon>shield</mat-icon>
+              Ficha & Inventário
+            </a>
+          </mat-card-actions>
+        </mat-card>
+      }
+    </div>
+  }
+</div>

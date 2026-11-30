@@ -1,0 +1,153 @@
+<div class="page-container">
+  <!-- Header da Página -->
+  <header class="page-header">
+    <div class="title-group">
+      <h1 class="page-title">
+        <mat-icon class="title-icon">explore</mat-icon>
+        Campanhas de RPG
+      </h1>
+      <p class="page-subtitle">Gerencie suas aventuras, sessões, NPCs e mundos</p>
+    </div>
+
+    <div class="actions-group">
+      <a mat-flat-button color="primary" routerLink="/campanhas/nova" class="btn-create">
+        <mat-icon>add</mat-icon>
+        Nova Campanha
+      </a>
+    </div>
+  </header>
+
+  <!-- Filtros e Barra de Pesquisa -->
+  <div class="toolbar-filter">
+    <div class="search-box">
+      <mat-icon class="search-icon">search</mat-icon>
+      <input
+        type="text"
+        placeholder="Buscar por nome, mestre ou sistema..."
+        [(ngModel)]="termoBusca"
+        class="search-input"
+      />
+      @if (termoBusca) {
+        <button mat-icon-button (click)="termoBusca = ''" class="clear-btn">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </div>
+
+    <mat-button-toggle-group [(ngModel)]="filtroStatus" aria-label="Filtro por status">
+      <mat-button-toggle value="TODAS">Todas</mat-button-toggle>
+      <mat-button-toggle value="ATIVA">Ativas</mat-button-toggle>
+      <mat-button-toggle value="INATIVA">Inativas</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  <!-- Loading State -->
+  @if (carregando) {
+    <div class="loading-state">
+      <mat-spinner diameter="44"></mat-spinner>
+      <p>Carregando campanhas...</p>
+    </div>
+  }
+
+  <!-- Empty State -->
+  @if (!carregando && campanhasFiltradas.length === 0) {
+    <div class="empty-state">
+      <mat-icon class="empty-icon">menu_book</mat-icon>
+      <h3>Nenhuma campanha encontrada</h3>
+      <p>
+        @if (termoBusca || filtroStatus !== 'TODAS') {
+          Tente ajustar os filtros ou a busca.
+        } @else {
+          Crie a primeira campanha para iniciar a aventura!
+        }
+      </p>
+      @if (!termoBusca && filtroStatus === 'TODAS') {
+        <a mat-flat-button color="primary" routerLink="/campanhas/nova">
+          <mat-icon>add</mat-icon>
+          Criar Campanha
+        </a>
+      }
+    </div>
+  }
+
+  <!-- Grid de Cards de Campanhas -->
+  @if (!carregando && campanhasFiltradas.length > 0) {
+    <div class="campaign-grid">
+      @for (c of campanhasFiltradas; track c.idCampanha) {
+        <mat-card class="campaign-card" [class.inativa]="c.status === 'INATIVA'">
+          <div class="card-status-bar" [class.ativa]="c.status === 'ATIVA'"></div>
+
+          <mat-card-header>
+            <mat-card-title class="card-title">
+              <span class="campaign-name" [routerLink]="['/campanhas', c.idCampanha]">
+                {{ c.nome }}
+              </span>
+              <span class="status-badge" [class.ativa]="c.status === 'ATIVA'" [class.inativa]="c.status === 'INATIVA'">
+                {{ c.status }}
+              </span>
+            </mat-card-title>
+          </mat-card-header>
+
+          <mat-card-content class="card-content">
+            <div class="meta-row">
+              <span class="meta-item">
+                <mat-icon class="meta-icon">person</mat-icon>
+                <strong>Mestre:</strong> {{ getNomeMestre(c) }}
+              </span>
+              <span class="meta-item">
+                <mat-icon class="meta-icon">casino</mat-icon>
+                <strong>Sistema:</strong> {{ getNomeSistema(c) }}
+              </span>
+            </div>
+
+            @if (c.descricao) {
+              <p class="description-text">
+                {{ c.descricao }}
+              </p>
+            }
+
+            <div class="date-footer">
+              <span>
+                <mat-icon class="date-icon">calendar_today</mat-icon>
+                Início: {{ c.createdAt ? (c.createdAt | date:'dd/MM/yyyy') : 'N/D' }}
+              </span>
+              @if (c.finishedAt) {
+                <span>
+                  <mat-icon class="date-icon">event_busy</mat-icon>
+                  Fim: {{ c.finishedAt | date:'dd/MM/yyyy' }}
+                </span>
+              }
+            </div>
+          </mat-card-content>
+
+          <mat-card-actions align="end" class="card-actions">
+            <button
+              mat-icon-button
+              color="warn"
+              matTooltip="Excluir campanha"
+              (click)="confirmarExclusao(c, $event)"
+            >
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+            <a
+              mat-icon-button
+              matTooltip="Editar dados da campanha"
+              [routerLink]="['/campanhas', c.idCampanha, 'editar']"
+            >
+              <mat-icon>edit</mat-icon>
+            </a>
+            <a
+              mat-flat-button
+              color="primary"
+              [routerLink]="['/campanhas', c.idCampanha]"
+              class="btn-enter"
+            >
+              <mat-icon>meeting_room</mat-icon>
+              Acessar Mesa
+            </a>
+          </mat-card-actions>
+        </mat-card>
+      }
+    </div>
+  }
+</div>

@@ -1,0 +1,39 @@
+<mat-toolbar color="primary" class="navbar-toolbar">
+  <div class="logo-area" routerLink="/campanhas">
+    <mat-icon class="logo-icon">shield</mat-icon>
+    <span class="logo-text">RPG Master</span>
+  </div>
+
+  <nav class="nav-links">
+    <a mat-button routerLink="/campanhas" routerLinkActive="active-link">
+      <mat-icon>menu_book</mat-icon>
+      Campanhas
+    </a>
+    <a mat-button routerLink="/personagens" routerLinkActive="active-link">
+      <mat-icon>groups</mat-icon>
+      Personagens
+    </a>
+  </nav>
+
+  <span class="spacer"></span>
+
+  <div class="user-selector-area">
+    <mat-icon class="user-icon">account_circle</mat-icon>
+    <span class="label-user">Usuário Atual:</span>
+
+    @if (usuarios.length > 0) {
+      <select
+        class="custom-user-select"
+        [value]="userContext.currentUserId() ?? ''"
+        (change)="trocarUsuario(+$any($event.target).value)"
+        matTooltip="Selecione o usuário ativo para simular sessões de Mestre ou Jogador"
+      >
+        @for (u of usuarios; track u.idUsuario) {
+          <option [value]="u.idUsuario">{{ u.nome }} (ID: {{ u.idUsuario }})</option>
+        }
+      </select>
+    } @else {
+      <span class="no-user">Carregando usuários...</span>
+    }
+  </div>
+</mat-toolbar>

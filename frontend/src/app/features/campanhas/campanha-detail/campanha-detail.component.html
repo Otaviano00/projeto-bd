@@ -1,0 +1,338 @@
+<div class="detail-container">
+  <!-- Navegação de volta -->
+  <div class="breadcrumb-nav">
+    <a routerLink="/campanhas" class="back-link">
+      <mat-icon>arrow_back</mat-icon>
+      Voltar para Campanhas
+    </a>
+  </div>
+
+  @if (carregando) {
+    <div class="loading-state">
+      <mat-spinner diameter="44"></mat-spinner>
+      <p>Carregando dados da campanha...</p>
+    </div>
+  } @else if (campanha) {
+    <!-- Cabeçalho Principal da Campanha -->
+    <header class="campaign-header-card">
+      <div class="header-main">
+        <div class="title-area">
+          <div class="badge-row">
+            <span class="status-badge" [class.ativa]="campanha.status === 'ATIVA'" [class.inativa]="campanha.status === 'INATIVA'">
+              {{ campanha.status }}
+            </span>
+            <span class="id-tag">ID: #{{ campanha.idCampanha }}</span>
+          </div>
+          <h1 class="campaign-title">{{ campanha.nome }}</h1>
+        </div>
+
+        <div class="header-actions">
+          <a mat-stroked-button [routerLink]="['/campanhas', campanha.idCampanha, 'editar']">
+            <mat-icon>edit</mat-icon>
+            Editar
+          </a>
+
+          @if (campanha.status === 'ATIVA') {
+            <button
+              mat-flat-button
+              color="warn"
+              (click)="confirmarEncerramento()"
+              [disabled]="executandoAcao"
+              class="btn-close-campaign"
+              matTooltip="Executa a Procedure 'sp_encerrar_campanha' e finaliza sessões abertas"
+            >
+              <mat-icon>flag</mat-icon>
+              Encerrar Campanha
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Barra de Metadados -->
+      <div class="meta-strip">
+        <div class="meta-card">
+          <mat-icon class="meta-icon">person</mat-icon>
+          <div class="meta-text">
+            <span class="meta-label">Mestre</span>
+            <strong class="meta-value">{{ nomeMestre }}</strong>
+          </div>
+        </div>
+
+        <div class="meta-card">
+          <mat-icon class="meta-icon">casino</mat-icon>
+          <div class="meta-text">
+            <span class="meta-label">Sistema de Regras</span>
+            <strong class="meta-value">{{ nomeSistema }}</strong>
+          </div>
+        </div>
+
+        <div class="meta-card">
+          <mat-icon class="meta-icon">event</mat-icon>
+          <div class="meta-text">
+            <span class="meta-label">Início</span>
+            <strong class="meta-value">{{ campanha.createdAt ? (campanha.createdAt | date:'dd/MM/yyyy') : 'N/D' }}</strong>
+          </div>
+        </div>
+
+        @if (campanha.finishedAt) {
+          <div class="meta-card">
+            <mat-icon class="meta-icon warn-icon">event_busy</mat-icon>
+            <div class="meta-text">
+              <span class="meta-label">Encerramento</span>
+              <strong class="meta-value">{{ campanha.finishedAt | date:'dd/MM/yyyy HH:mm' }}</strong>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Descrição e Lore -->
+      @if (campanha.descricao || campanha.historia) {
+        <div class="lore-box">
+          @if (campanha.descricao) {
+            <p class="description"><strong>Premissa:</strong> {{ campanha.descricao }}</p>
+          }
+          @if (campanha.historia) {
+            <details class="story-details">
+              <summary>Ver História e Lore Completa</summary>
+              <div class="story-content">{{ campanha.historia }}</div>
+            </details>
+          }
+        </div>
+      }
+    </header>
+
+    <!-- Abas de Conteúdo: Sessões, NPCs e Cenários -->
+    <mat-card class="content-tabs-card">
+      <mat-tab-group animationDuration="200ms" class="campaign-tabs">
+
+        <!-- ABA 1: SESSÕES NARRATIVAS -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="tab-icon">history_edu</mat-icon>
+            Sessões ({{ sessoes.length }})
+          </ng-template>
+
+          <div class="tab-body">
+            <div class="tab-action-bar">
+              <div class="action-info">
+                <h3>Histórico Cronológico dos Encontros</h3>
+                <p>A numeração é gerada automaticamente por Trigger no MySQL.</p>
+              </div>
+
+              <div class="action-buttons">
+                <button
+                  mat-stroked-button
+                  (click)="renumerarSessoes()"
+                  [disabled]="executandoAcao || sessoes.length === 0"
+                  matTooltip="Reorganiza a numeração de 1..N via Procedure 'sp_renumerar_sessoes'"
+                >
+                  <mat-icon>format_list_numbered</mat-icon>
+                  Renumerar
+                </button>
+
+                <button
+                  mat-flat-button
+                  color="primary"
+                  (click)="abrirDialogNovaSessao()"
+                  [disabled]="campanha.status === 'INATIVA'"
+                  [matTooltip]="campanha.status === 'INATIVA' ? 'Não é possível criar sessão em campanha inativa (Trigger BD)' : 'Registrar novo encontro'"
+                >
+                  <mat-icon>add</mat-icon>
+                  Nova Sessão
+                </button>
+              </div>
+            </div>
+
+            @if (campanha.status === 'INATIVA') {
+              <div class="warning-banner">
+                <mat-icon>lock</mat-icon>
+                <span>Campanha encerrada: a criação de novas sessões está bloqueada por regra de integridade do banco de dados (Trigger).</span>
+              </div>
+            }
+
+            @if (sessoes.length === 0) {
+              <div class="empty-tab">
+                <mat-icon class="empty-icon">history_edu</mat-icon>
+                <p>Nenhuma sessão registrada nesta campanha ainda.</p>
+                @if (campanha.status === 'ATIVA') {
+                  <button mat-flat-button color="primary" (click)="abrirDialogNovaSessao()">
+                    Registrar Primeira Sessão
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="sessions-timeline">
+                @for (s of sessoes; track s.id?.numeroSessao) {
+                  <div class="session-card">
+                    <div class="session-badge">
+                      #{{ s.id?.numeroSessao }}
+                    </div>
+
+                    <div class="session-info">
+                      <div class="session-header-row">
+                        <span class="session-date">
+                          <mat-icon class="date-icon">event</mat-icon>
+                          {{ s.dataHora | date:'dd/MM/yyyy HH:mm' }}
+                        </span>
+
+                        @if (s.finishedAt) {
+                          <span class="session-finished">
+                            <mat-icon class="date-icon">check_circle</mat-icon>
+                            Encerrada em {{ s.finishedAt | date:'dd/MM/yyyy' }}
+                          </span>
+                        }
+
+                        <div class="session-actions">
+                          <button
+                            mat-stroked-button
+                            class="btn-presence"
+                            (click)="gerenciarPresenca(s)"
+                            matTooltip="Gerenciar presença dos personagens"
+                          >
+                            <mat-icon>groups</mat-icon>
+                            Presença
+                          </button>
+                          <button
+                            mat-icon-button
+                            matTooltip="Editar sessão"
+                            (click)="abrirDialogEditarSessao(s)"
+                          >
+                            <mat-icon>edit</mat-icon>
+                          </button>
+                          <button
+                            mat-icon-button
+                            color="warn"
+                            matTooltip="Excluir sessão"
+                            (click)="confirmarExclusaoSessao(s)"
+                          >
+                            <mat-icon>delete_outline</mat-icon>
+                          </button>
+                        </div>
+                      </div>
+
+                      @if (s.resumoNarrativo) {
+                        <p class="session-summary">{{ s.resumoNarrativo }}</p>
+                      } @else {
+                        <p class="no-summary">Sem resumo narrativo registrado.</p>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+
+        <!-- ABA 2: NPCS DA CAMPANHA -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="tab-icon">contacts</mat-icon>
+            NPCs ({{ npcs.length }})
+          </ng-template>
+
+          <div class="tab-body">
+            <div class="tab-action-bar">
+              <div class="action-info">
+                <h3>Personagens do Mestre nesta Campanha</h3>
+                <p>Aliados, vilões, informantes e mercadores.</p>
+              </div>
+
+              <button mat-flat-button color="primary" (click)="abrirDialogAssociarNpc()">
+                <mat-icon>person_add</mat-icon>
+                Vincular NPC
+              </button>
+            </div>
+
+            @if (npcs.length === 0) {
+              <div class="empty-tab">
+                <mat-icon class="empty-icon">contacts</mat-icon>
+                <p>Nenhum NPC vinculado a esta campanha.</p>
+                <button mat-flat-button color="primary" (click)="abrirDialogAssociarNpc()">
+                  Vincular Primeiro NPC
+                </button>
+              </div>
+            } @else {
+              <div class="entity-grid">
+                @for (npc of npcs; track npc.idNpc) {
+                  <mat-card class="entity-card">
+                    <mat-card-header>
+                      <mat-icon mat-card-avatar class="entity-avatar">face</mat-icon>
+                      <mat-card-title>{{ npc.nome }}</mat-card-title>
+                      <mat-card-subtitle>NPC #{{ npc.idNpc }}</mat-card-subtitle>
+                    </mat-card-header>
+                    <mat-card-content>
+                      <p class="entity-desc">{{ npc.descricao }}</p>
+                      @if (npc.historia) {
+                        <p class="entity-historia"><em>{{ npc.historia }}</em></p>
+                      }
+                    </mat-card-content>
+                    <mat-card-actions align="end">
+                      <button mat-button color="warn" (click)="desassociarNpc(npc)">
+                        <mat-icon>link_off</mat-icon>
+                        Desvincular
+                      </button>
+                    </mat-card-actions>
+                  </mat-card>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+
+        <!-- ABA 3: CENÁRIOS DA CAMPANHA -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="tab-icon">map</mat-icon>
+            Cenários ({{ cenarios.length }})
+          </ng-template>
+
+          <div class="tab-body">
+            <div class="tab-action-bar">
+              <div class="action-info">
+                <h3>Locais, Masmorras e Cidades da Aventura</h3>
+                <p>Ambientes onde a narrativa e os encontros acontecem.</p>
+              </div>
+
+              <button mat-flat-button color="primary" (click)="abrirDialogAssociarCenario()">
+                <mat-icon>add_location_alt</mat-icon>
+                Vincular Cenário
+              </button>
+            </div>
+
+            @if (cenarios.length === 0) {
+              <div class="empty-tab">
+                <mat-icon class="empty-icon">map</mat-icon>
+                <p>Nenhum cenário vinculado a esta campanha.</p>
+                <button mat-flat-button color="primary" (click)="abrirDialogAssociarCenario()">
+                  Vincular Primeiro Cenário
+                </button>
+              </div>
+            } @else {
+              <div class="entity-grid">
+                @for (c of cenarios; track c.idCenario) {
+                  <mat-card class="entity-card">
+                    <mat-card-header>
+                      <mat-icon mat-card-avatar class="entity-avatar">place</mat-icon>
+                      <mat-card-title>{{ c.nome }}</mat-card-title>
+                      <mat-card-subtitle>Cenário #{{ c.idCenario }}</mat-card-subtitle>
+                    </mat-card-header>
+                    <mat-card-content>
+                      <p class="entity-desc">{{ c.descricao }}</p>
+                    </mat-card-content>
+                    <mat-card-actions align="end">
+                      <button mat-button color="warn" (click)="desassociarCenario(c)">
+                        <mat-icon>link_off</mat-icon>
+                        Desvincular
+                      </button>
+                    </mat-card-actions>
+                  </mat-card>
+                }
+              </div>
+            }
+          </div>
+        </mat-tab>
+
+      </mat-tab-group>
+    </mat-card>
+  }
+</div>
