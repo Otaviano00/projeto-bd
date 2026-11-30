@@ -34,6 +34,7 @@ import { NPCDialogComponent } from '../dialogs/npc-dialog.component';
 import { MonstroDialogComponent } from '../dialogs/monstro-dialog.component';
 import { CenarioDialogComponent } from '../dialogs/cenario-dialog.component';
 import { GerenciarVinculosDialogComponent } from '../dialogs/gerenciar-vinculos-dialog.component';
+import { RelacionamentosDialogComponent } from '../dialogs/relacionamentos-dialog.component';
 
 @Component({
   selector: 'app-compendio-hub',
@@ -275,6 +276,17 @@ export class CompendioHubComponent implements OnInit {
     this.dialog.open(GerenciarVinculosDialogComponent, {
       data: { modo: 'entidade', tipoEntidade, idEntidade, nomeEntidade },
       width: '680px'
+    });
+  }
+
+  visualizarRelacionamentos(
+    tipo: 'itens' | 'npcs' | 'cenarios',
+    id: number,
+    nome: string
+  ): void {
+    this.dialog.open(RelacionamentosDialogComponent, {
+      data: { tipo, id, nome },
+      width: '540px'
     });
   }
 

@@ -167,6 +167,13 @@
                   >
                     <mat-icon>casino</mat-icon>
                   </button>
+                  <button
+                    mat-icon-button
+                    (click)="visualizarRelacionamentos('itens', i.idItem!, i.nome)"
+                    matTooltip="Ver personagens que possuem o item"
+                  >
+                    <mat-icon>account_tree</mat-icon>
+                  </button>
                   <button mat-icon-button (click)="abrirDialogItem(i)" matTooltip="Editar">
                     <mat-icon>edit</mat-icon>
                   </button>
@@ -317,6 +324,13 @@
                   >
                     <mat-icon>casino</mat-icon>
                   </button>
+                  <button
+                    mat-icon-button
+                    (click)="visualizarRelacionamentos('npcs', n.idNpc!, n.nome)"
+                    matTooltip="Ver campanhas do NPC"
+                  >
+                    <mat-icon>account_tree</mat-icon>
+                  </button>
                   <button mat-icon-button (click)="abrirDialogNpc(n)" matTooltip="Editar">
                     <mat-icon>edit</mat-icon>
                   </button>
@@ -382,6 +396,13 @@
                 </mat-card-content>
 
                 <mat-card-actions align="end" class="card-actions">
+                  <button
+                    mat-icon-button
+                    (click)="visualizarRelacionamentos('cenarios', c.idCenario!, c.nome)"
+                    matTooltip="Ver campanhas do cenário"
+                  >
+                    <mat-icon>account_tree</mat-icon>
+                  </button>
                   <button mat-icon-button (click)="abrirDialogCenario(c)" matTooltip="Editar">
                     <mat-icon>edit</mat-icon>
                   </button>
