@@ -6,10 +6,11 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { Sistema, TipoFicha } from '../../../core';
+import { FichasTemplate, Sistema, TipoFicha } from '../../../core';
 
 export interface FichaTemplateDialogData {
   sistema: Sistema;
+  template?: FichasTemplate;
 }
 
 @Component({
@@ -27,7 +28,7 @@ export interface FichaTemplateDialogData {
   template: `
     <h2 mat-dialog-title class="dialog-title">
       <mat-icon color="primary">upload_file</mat-icon>
-      Novo Modelo de Ficha (Template)
+      {{ data.template ? 'Editar Modelo de Ficha' : 'Novo Modelo de Ficha (Template)' }}
     </h2>
 
     <mat-dialog-content class="dialog-body">
@@ -57,7 +58,9 @@ export interface FichaTemplateDialogData {
         />
         @if (!arquivoSelecionado) {
           <mat-icon class="drop-icon">cloud_upload</mat-icon>
-          <p>Clique para selecionar a ficha (PDF ou imagem)</p>
+          <p>
+            {{ data.template ? 'Clique para substituir o arquivo atual (opcional)' : 'Clique para selecionar a ficha (PDF ou imagem)' }}
+          </p>
           <span>Armazenado como MEDIUMBLOB no MySQL</span>
         } @else {
           <mat-icon class="drop-icon ok">check_circle</mat-icon>
@@ -72,10 +75,10 @@ export interface FichaTemplateDialogData {
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!tipoSelecionado || !arquivoSelecionado"
+        [disabled]="!tipoSelecionado || (!data.template && !arquivoSelecionado)"
         (click)="salvar()"
       >
-        Cadastrar Template
+        {{ data.template ? 'Salvar Alterações' : 'Cadastrar Template' }}
       </button>
     </mat-dialog-actions>
   `,
@@ -148,7 +151,7 @@ export class FichaTemplateDialogComponent {
   readonly dialogRef = inject(MatDialogRef<FichaTemplateDialogComponent>);
   readonly data = inject<FichaTemplateDialogData>(MAT_DIALOG_DATA);
 
-  tipoSelecionado: TipoFicha = 'PERSONAGEM';
+  tipoSelecionado: TipoFicha = this.data.template?.tipo ?? 'PERSONAGEM';
   arquivoSelecionado: File | null = null;
 
   onFileChange(event: Event): void {
@@ -159,7 +162,7 @@ export class FichaTemplateDialogComponent {
   }
 
   salvar(): void {
-    if (this.tipoSelecionado && this.arquivoSelecionado) {
+    if (this.tipoSelecionado && (this.data.template || this.arquivoSelecionado)) {
       this.dialogRef.close({
         tipo: this.tipoSelecionado,
         arquivo: this.arquivoSelecionado
