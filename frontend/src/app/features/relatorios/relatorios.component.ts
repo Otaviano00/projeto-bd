@@ -89,7 +89,7 @@ export class RelatoriosComponent implements OnInit {
 
   carregarCampanhasParadas(): void {
     this.iniciar('paradas');
-    this.relatorioService.campanhasParadas(Math.max(1, this.dias)).subscribe({
+    this.relatorioService.campanhasParadas(Math.max(1, this.dias || 30)).subscribe({
       next: (dados) => {
         this.campanhasParadas = dados;
         this.finalizar('paradas');
@@ -143,7 +143,7 @@ export class RelatoriosComponent implements OnInit {
 
   carregarRanking(): void {
     this.iniciar('ranking');
-    this.relatorioService.itensMaisPossuidos(Math.max(1, this.limite)).subscribe({
+    this.relatorioService.itensMaisPossuidos(Math.max(1, this.limite || 10)).subscribe({
       next: (dados) => {
         this.rankingItens = dados;
         this.finalizar('ranking');

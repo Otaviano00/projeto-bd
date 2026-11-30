@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component, effect, inject } from '@angular/core';
+import { Router, RouterOutlet } from '@angular/router';
+import { UserContextService } from '../core';
 import { NavbarComponent } from '../shared/components/navbar/navbar.component';
 
 @Component({
@@ -20,4 +21,15 @@ import { NavbarComponent } from '../shared/components/navbar/navbar.component';
     }
   `]
 })
-export class AppShellComponent {}
+export class AppShellComponent {
+  private readonly router = inject(Router);
+  private readonly userContext = inject(UserContextService);
+
+  constructor() {
+    effect(() => {
+      if (!this.userContext.isAuthenticated()) {
+        void this.router.navigate(['/acesso']);
+      }
+    });
+  }
+}

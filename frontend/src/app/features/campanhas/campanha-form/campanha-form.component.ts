@@ -24,8 +24,7 @@ import {
   SistemaService,
   StatusCampanha,
   UserContextService,
-  Usuario,
-  UsuarioService
+  Usuario
 } from '../../../core';
 
 @Component({
@@ -53,7 +52,6 @@ export class CampanhaFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly campanhaService = inject(CampanhaService);
-  private readonly usuarioService = inject(UsuarioService);
   private readonly sistemaService = inject(SistemaService);
   private readonly npcService = inject(NpcService);
   private readonly cenarioService = inject(CenarioService);
@@ -66,7 +64,6 @@ export class CampanhaFormComponent implements OnInit {
   salvando = false;
   carregandoDados = true;
 
-  usuarios: Usuario[] = [];
   sistemas: Sistema[] = [];
   todosNpcs: NPC[] = [];
   todosCenarios: Cenario[] = [];
@@ -94,8 +91,7 @@ export class CampanhaFormComponent implements OnInit {
   private carregarDependencias(): void {
     this.carregandoDados = true;
 
-    // Carrega usuários, sistemas, npcs e cenários para os selects
-    this.usuarioService.listar().subscribe(u => this.usuarios = u);
+    // Carrega sistemas, NPCs e cenários; o mestre é o usuário ativo.
     this.sistemaService.listar().subscribe(s => this.sistemas = s);
     this.npcService.listar().subscribe(n => this.todosNpcs = n);
     this.cenarioService.listar().subscribe(c => this.todosCenarios = c);
