@@ -47,7 +47,12 @@ export interface FichaTemplateDialogData {
       <div
         class="file-drop"
         [class.selected]="!!arquivoSelecionado"
+        [class.dragging]="arrastando"
         (click)="fileInput.click()"
+        (dragenter)="aoArrastar($event)"
+        (dragover)="aoArrastar($event)"
+        (dragleave)="aoSair($event)"
+        (drop)="aoSoltar($event)"
       >
         <input
           #fileInput
@@ -59,7 +64,7 @@ export interface FichaTemplateDialogData {
         @if (!arquivoSelecionado) {
           <mat-icon class="drop-icon">cloud_upload</mat-icon>
           <p>
-            {{ data.template ? 'Clique para substituir o arquivo atual (opcional)' : 'Clique para selecionar a ficha (PDF ou imagem)' }}
+            {{ data.template ? 'Clique ou arraste para substituir o arquivo atual (opcional)' : 'Clique ou arraste a ficha (PDF ou imagem)' }}
           </p>
           <span>Armazenado como MEDIUMBLOB no MySQL</span>
         } @else {
@@ -75,11 +80,14 @@ export interface FichaTemplateDialogData {
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!tipoSelecionado || (!data.template && !arquivoSelecionado)"
+        [disabled]="!!erro || !tipoSelecionado || (!data.template && !arquivoSelecionado)"
         (click)="salvar()"
       >
         {{ data.template ? 'Salvar Alterações' : 'Cadastrar Template' }}
       </button>
+      @if (erro) {
+        <span class="file-error">{{ erro }}</span>
+      }
     </mat-dialog-actions>
   `,
   styles: [`
@@ -119,6 +127,10 @@ export interface FichaTemplateDialogData {
         border-color: #2e7d32;
         background: #f1f8e9;
       }
+      &.dragging {
+        border-color: #2e7d32;
+        background: #f1f8e9;
+      }
 
       .drop-icon {
         font-size: 36px;
@@ -129,6 +141,11 @@ export interface FichaTemplateDialogData {
         &.ok {
           color: #2e7d32;
         }
+      }
+      .file-error {
+        display: block;
+        margin: 0.8rem auto 0 0;
+        color: #b3261e;
       }
 
       p {
@@ -153,16 +170,62 @@ export class FichaTemplateDialogComponent {
 
   tipoSelecionado: TipoFicha = this.data.template?.tipo ?? 'PERSONAGEM';
   arquivoSelecionado: File | null = null;
+  arrastando = false;
+  erro = '';
 
   onFileChange(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.arquivoSelecionado = input.files[0];
+    if (input.files?.length) {
+      this.selecionarArquivo(input.files[0]);
     }
   }
 
+  aoArrastar(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.arrastando = true;
+  }
+
+  aoSair(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.arrastando = false;
+  }
+
+  aoSoltar(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.arrastando = false;
+    const arquivo = event.dataTransfer?.files[0];
+    if (arquivo) {
+      this.selecionarArquivo(arquivo);
+    }
+  }
+
+  private selecionarArquivo(arquivo: File): void {
+    this.erro = '';
+    const tiposAceitos = [
+      'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/gif',
+      'image/webp'
+    ];
+    if (!tiposAceitos.includes(arquivo.type)) {
+      this.arquivoSelecionado = null;
+      this.erro = 'Envie um PDF ou uma imagem.';
+      return;
+    }
+    if (arquivo.size > 10 * 1024 * 1024) {
+      this.arquivoSelecionado = null;
+      this.erro = 'A ficha excede o limite de 10 MB.';
+      return;
+    }
+    this.arquivoSelecionado = arquivo;
+  }
+
   salvar(): void {
-    if (this.tipoSelecionado && (this.data.template || this.arquivoSelecionado)) {
+    if (!this.erro && this.tipoSelecionado && (this.data.template || this.arquivoSelecionado)) {
       this.dialogRef.close({
         tipo: this.tipoSelecionado,
         arquivo: this.arquivoSelecionado

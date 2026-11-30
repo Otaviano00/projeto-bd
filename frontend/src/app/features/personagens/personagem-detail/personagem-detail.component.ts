@@ -140,8 +140,9 @@ export class PersonagemDetailComponent implements OnInit {
   alterarAvatar(): void {
     const data: FileUploadDialogData = {
       titulo: 'Alterar Imagem do Personagem',
-      subtitulo: 'Selecione uma imagem (PNG, JPEG, GIF ou WEBP) de até 10MB',
+      subtitulo: 'Selecione ou arraste uma imagem (PNG, JPEG, GIF ou WEBP) de até 5 MB',
       accept: 'image/png,image/jpeg,image/gif,image/webp',
+      maxBytes: 5 * 1024 * 1024,
       icone: 'add_a_photo'
     };
 
@@ -304,7 +305,7 @@ export class PersonagemDetailComponent implements OnInit {
     const data: FileUploadDialogData = {
       titulo: `Enviar Ficha de ${this.personagem?.nome}`,
       subtitulo: `Sistema: ${s.nome}. Formato aceito: PDF ou imagem`,
-      accept: 'application/pdf,image/*',
+      accept: 'application/pdf,image/png,image/jpeg,image/gif,image/webp',
       icone: 'upload_file'
     };
 

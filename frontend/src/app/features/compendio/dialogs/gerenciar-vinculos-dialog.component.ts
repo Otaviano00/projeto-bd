@@ -189,7 +189,7 @@ export class GerenciarVinculosDialogComponent implements OnInit {
     const data: FileUploadDialogData = {
       titulo: `Ficha de ${this.data.nomeEntidade}`,
       subtitulo: `Arquivo do sistema ${sistema.nome} (PDF ou imagem, até 10 MB)`,
-      accept: 'application/pdf,image/png,image/jpeg,image/webp',
+      accept: 'application/pdf,image/png,image/jpeg,image/gif,image/webp',
       icone: 'upload_file'
     };
 
