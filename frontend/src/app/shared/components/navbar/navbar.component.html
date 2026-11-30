@@ -35,6 +35,10 @@
   </button>
 
   <mat-menu #accountMenu="matMenu" xPosition="before">
+    <a mat-menu-item routerLink="/perfil">
+      <mat-icon>manage_accounts</mat-icon>
+      Meu perfil
+    </a>
     <button mat-menu-item (click)="trocarConta()">
       <mat-icon>switch_account</mat-icon>
       Trocar ou sair da conta

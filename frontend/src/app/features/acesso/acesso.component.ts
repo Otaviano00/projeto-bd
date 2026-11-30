@@ -9,9 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { UserContextService, Usuario, UsuarioService } from '../../core';
-
-const HASH_LOCAL = 'rpg-local-profile';
+import { MARCADOR_PERFIL_LOCAL, UserContextService, Usuario, UsuarioService } from '../../core';
 
 @Component({
   selector: 'app-acesso',
@@ -98,7 +96,7 @@ export class AcessoComponent {
       nome: dados.nome.trim(),
       email: dados.email.trim().toLocaleLowerCase('pt-BR'),
       dataNascimento: dados.dataNascimento,
-      hashSenha: HASH_LOCAL
+      hashSenha: MARCADOR_PERFIL_LOCAL
     };
 
     this.usuarioService.criar(usuario).subscribe({
