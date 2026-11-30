@@ -271,7 +271,9 @@ export class SessaoPersonagensDialogComponent implements OnInit {
 
   criarPersonagem(): void {
     this.dialogRef.close();
-    void this.router.navigate(['/personagens/novo']);
+    void this.router.navigate(['/personagens/novo'], {
+      queryParams: { returnUrl: `/campanhas/${this.data.idCampanha}` }
+    });
   }
 
   private ehMeuPersonagem(personagem: Personagem): boolean {

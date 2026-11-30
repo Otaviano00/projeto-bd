@@ -19,7 +19,9 @@ import {
   PersonagemService,
   Sistema,
   SistemaService,
-  RecursoComFicha
+  RecursoComFicha,
+  UserContextService,
+  Usuario
 } from '../../../core';
 import {
   ConfirmDialogComponent,
@@ -47,6 +49,7 @@ export interface GerenciarVinculosDialogData {
 interface OpcaoVinculo {
   id: number;
   nome: string;
+  gerenciavel?: boolean;
 }
 
 @Component({
@@ -79,6 +82,7 @@ export class GerenciarVinculosDialogComponent implements OnInit {
   private readonly monstroService = inject(MonstroService);
   private readonly personagemService = inject(PersonagemService);
   private readonly arquivoService = inject(ArquivoService);
+  private readonly userContext = inject(UserContextService);
 
   aba: TipoVinculo = 'itens';
   todos: OpcaoVinculo[] = [];
@@ -86,6 +90,7 @@ export class GerenciarVinculosDialogComponent implements OnInit {
   idSelecionado?: number;
   carregando = true;
   salvando = false;
+  private versaoCarregamento = 0;
 
   readonly rotulos: Record<TipoVinculo, string> = {
     itens: 'Itens',
@@ -135,6 +140,10 @@ export class GerenciarVinculosDialogComponent implements OnInit {
   }
 
   confirmarRemocao(item: OpcaoVinculo): void {
+    if (item.gerenciavel === false) {
+      return;
+    }
+
     const data: ConfirmDialogData = {
       titulo: 'Remover vínculo',
       mensagem: `Deseja remover o vínculo de "${item.nome}" com este sistema?`,
@@ -244,16 +253,24 @@ export class GerenciarVinculosDialogComponent implements OnInit {
     }
 
     this.carregando = true;
+    const versao = ++this.versaoCarregamento;
     forkJoin({
       todos: this.listarTodosDaAba(),
       vinculados: this.listarVinculadosDaAba(idSistema)
     }).subscribe({
       next: ({ todos, vinculados }) => {
+        if (versao !== this.versaoCarregamento) {
+          return;
+        }
         this.todos = todos;
         this.vinculados = vinculados;
         this.carregando = false;
       },
-      error: () => this.carregando = false
+      error: () => {
+        if (versao === this.versaoCarregamento) {
+          this.carregando = false;
+        }
+      }
     });
   }
 
@@ -290,7 +307,9 @@ export class GerenciarVinculosDialogComponent implements OnInit {
         );
       case 'personagens':
         return this.personagemService.listar().pipe(
-          map((lista) => lista.map((personagem) => ({ id: personagem.idPersonagem!, nome: personagem.nome })))
+          map((lista) => lista
+            .filter((personagem) => this.ehMeuPersonagem(personagem))
+            .map((personagem) => ({ id: personagem.idPersonagem!, nome: personagem.nome })))
         );
     }
   }
@@ -311,7 +330,11 @@ export class GerenciarVinculosDialogComponent implements OnInit {
         );
       case 'personagens':
         return this.sistemaService.buscarPersonagens(idSistema).pipe(
-          map((lista) => lista.map((personagem) => ({ id: personagem.idPersonagem!, nome: personagem.nome })))
+          map((lista) => lista.map((personagem) => ({
+            id: personagem.idPersonagem!,
+            nome: personagem.nome,
+            gerenciavel: this.ehMeuPersonagem(personagem)
+          })))
         );
     }
   }
@@ -392,5 +415,11 @@ export class GerenciarVinculosDialogComponent implements OnInit {
       default:
         return new Observable((subscritor) => subscritor.error('Tipo inválido'));
     }
+  }
+
+  private ehMeuPersonagem(personagem: { usuario: Usuario | { idUsuario: number } }): boolean {
+    const idUsuario = (personagem.usuario as Usuario)?.idUsuario ??
+      (personagem.usuario as { idUsuario: number })?.idUsuario;
+    return idUsuario === this.userContext.currentUserId();
   }
 }

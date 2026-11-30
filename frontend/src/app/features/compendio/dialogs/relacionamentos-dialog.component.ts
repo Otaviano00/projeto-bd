@@ -45,6 +45,12 @@ interface DestinoRelacionado {
 
       @if (carregando) {
         <div class="state"><mat-spinner diameter="34"></mat-spinner></div>
+      } @else if (erro) {
+        <div class="error-state">
+          <mat-icon>error</mat-icon>
+          <p>{{ erro }}</p>
+          <button mat-stroked-button color="primary" (click)="carregar()">Tentar novamente</button>
+        </div>
       } @else if (destinos.length === 0) {
         <div class="state">
           <mat-icon>link_off</mat-icon>
@@ -90,6 +96,13 @@ interface DestinoRelacionado {
       color: #887a7e;
       text-align: center;
     }
+    .error-state {
+      display: grid;
+      min-height: 180px;
+      place-items: center;
+      color: #8b1e2d;
+      text-align: center;
+    }
     .relation-list {
       display: grid;
       gap: 0.6rem;
@@ -123,6 +136,7 @@ export class RelacionamentosDialogComponent implements OnInit {
 
   destinos: DestinoRelacionado[] = [];
   carregando = true;
+  erro = '';
 
   get textoContexto(): string {
     switch (this.data.tipo) {
@@ -136,12 +150,21 @@ export class RelacionamentosDialogComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.carregar();
+  }
+
+  carregar(): void {
+    this.carregando = true;
+    this.erro = '';
     this.carregarDestinos().subscribe({
       next: (destinos) => {
         this.destinos = destinos;
         this.carregando = false;
       },
-      error: () => this.carregando = false
+      error: () => {
+        this.carregando = false;
+        this.erro = 'Não foi possível carregar os relacionamentos.';
+      }
     });
   }
 

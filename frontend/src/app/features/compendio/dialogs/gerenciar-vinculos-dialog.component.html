@@ -64,7 +64,13 @@
                 <mat-icon>description_off</mat-icon>
               </button>
             }
-            <button mat-icon-button matTooltip="Desvincular" color="warn" (click)="confirmarRemocao(item)">
+            <button
+              mat-icon-button
+              matTooltip="Desvincular"
+              color="warn"
+              (click)="confirmarRemocao(item)"
+              [disabled]="item.gerenciavel === false"
+            >
               <mat-icon>link_off</mat-icon>
             </button>
           </div>

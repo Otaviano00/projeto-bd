@@ -160,7 +160,7 @@
               <div class="empty-tab">
                 <mat-icon class="empty-icon">history_edu</mat-icon>
                 <p>Nenhuma sessão registrada nesta campanha ainda.</p>
-                @if (campanha.status === 'ATIVA') {
+                @if (ehMestre && campanha.status === 'ATIVA') {
                   <button mat-flat-button color="primary" (click)="abrirDialogNovaSessao()">
                     Registrar Primeira Sessão
                   </button>

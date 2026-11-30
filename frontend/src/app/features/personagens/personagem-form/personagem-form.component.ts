@@ -124,7 +124,12 @@ export class PersonagemFormComponent implements OnInit {
       this.personagemService.criar(payload).subscribe({
         next: (criado) => {
           this.snackBar.open('Personagem criado com sucesso!', 'OK', { duration: 3000 });
-          this.router.navigate(['/personagens', criado.idPersonagem]);
+          const retorno = this.route.snapshot.queryParamMap.get('returnUrl');
+          if (retorno?.startsWith('/')) {
+            void this.router.navigateByUrl(retorno);
+          } else {
+            void this.router.navigate(['/personagens', criado.idPersonagem]);
+          }
         },
         error: () => this.salvando = false
       });

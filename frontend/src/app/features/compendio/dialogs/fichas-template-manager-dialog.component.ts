@@ -326,6 +326,29 @@ export class FichasTemplateManagerDialogComponent implements OnInit {
             next: () => {
               this.snackBar.open('Template e arquivo atualizados.', 'OK', { duration: 3000 });
               this.carregarTemplates();
+            },
+            error: () => {
+              this.fichasService.atualizar(idSistema, numeroFicha, {
+                ...template,
+                tipo: template.tipo
+              }).subscribe({
+                next: () => {
+                  this.snackBar.open(
+                    'O arquivo não foi substituído. O tipo original foi restaurado.',
+                    'OK',
+                    { duration: 5000 }
+                  );
+                  this.carregarTemplates();
+                },
+                error: () => {
+                  this.snackBar.open(
+                    'O tipo foi alterado, mas o arquivo não. Edite o template novamente.',
+                    'OK',
+                    { duration: 7000 }
+                  );
+                  this.carregarTemplates();
+                }
+              });
             }
           });
         }
