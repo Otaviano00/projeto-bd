@@ -80,7 +80,7 @@ export interface FichaTemplateDialogData {
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!tipoSelecionado || (!data.template && !arquivoSelecionado)"
+        [disabled]="!!erro || !tipoSelecionado || (!data.template && !arquivoSelecionado)"
         (click)="salvar()"
       >
         {{ data.template ? 'Salvar Alterações' : 'Cadastrar Template' }}
@@ -204,7 +204,14 @@ export class FichaTemplateDialogComponent {
 
   private selecionarArquivo(arquivo: File): void {
     this.erro = '';
-    if (!arquivo.type.startsWith('image/') && arquivo.type !== 'application/pdf') {
+    const tiposAceitos = [
+      'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/gif',
+      'image/webp'
+    ];
+    if (!tiposAceitos.includes(arquivo.type)) {
       this.arquivoSelecionado = null;
       this.erro = 'Envie um PDF ou uma imagem.';
       return;
@@ -218,7 +225,7 @@ export class FichaTemplateDialogComponent {
   }
 
   salvar(): void {
-    if (this.tipoSelecionado && (this.data.template || this.arquivoSelecionado)) {
+    if (!this.erro && this.tipoSelecionado && (this.data.template || this.arquivoSelecionado)) {
       this.dialogRef.close({
         tipo: this.tipoSelecionado,
         arquivo: this.arquivoSelecionado

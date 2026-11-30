@@ -305,7 +305,7 @@ export class PersonagemDetailComponent implements OnInit {
     const data: FileUploadDialogData = {
       titulo: `Enviar Ficha de ${this.personagem?.nome}`,
       subtitulo: `Sistema: ${s.nome}. Formato aceito: PDF ou imagem`,
-      accept: 'application/pdf,image/*',
+      accept: 'application/pdf,image/png,image/jpeg,image/gif,image/webp',
       icone: 'upload_file'
     };
 
