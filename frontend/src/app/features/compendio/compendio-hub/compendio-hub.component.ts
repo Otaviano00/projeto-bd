@@ -158,8 +158,9 @@ export class CompendioHubComponent implements OnInit {
   alterarImagem(tipo: RecursoComImagem, id: number, nome: string): void {
     const data: FileUploadDialogData = {
       titulo: `Alterar Imagem: ${nome}`,
-      subtitulo: 'Selecione uma imagem (PNG, JPEG, GIF ou WEBP) de até 10MB',
+      subtitulo: 'Selecione ou arraste uma imagem (PNG, JPEG, GIF ou WEBP) de até 5 MB',
       accept: 'image/png,image/jpeg,image/gif,image/webp',
+      maxBytes: 5 * 1024 * 1024,
       icone: 'add_a_photo'
     };
 

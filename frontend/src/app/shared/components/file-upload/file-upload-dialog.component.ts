@@ -10,6 +10,7 @@ export interface FileUploadDialogData {
   subtitulo?: string;
   accept?: string; // ex: 'image/*' ou 'application/pdf,image/*'
   icone?: string;
+  maxBytes?: number;
 }
 
 @Component({
@@ -30,7 +31,12 @@ export interface FileUploadDialogData {
       <div
         class="drop-zone"
         [class.has-file]="!!arquivoSelecionado"
+        [class.dragging]="arrastando"
         (click)="fileInput.click()"
+        (dragenter)="aoArrastar($event)"
+        (dragover)="aoArrastar($event)"
+        (dragleave)="aoSair($event)"
+        (drop)="aoSoltar($event)"
       >
         <input
           #fileInput
@@ -42,7 +48,7 @@ export interface FileUploadDialogData {
 
         @if (!arquivoSelecionado) {
           <mat-icon class="upload-icon">cloud_upload</mat-icon>
-          <p class="drop-text">Clique para selecionar um arquivo</p>
+          <p class="drop-text">Clique ou arraste um arquivo para esta área</p>
           <span class="hint-text">Formatos aceitos: {{ data.accept || 'PNG, JPG, PDF...' }}</span>
         } @else {
           @if (previewUrl) {
@@ -61,11 +67,14 @@ export interface FileUploadDialogData {
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!arquivoSelecionado"
+        [disabled]="!arquivoSelecionado || !!erro"
         (click)="confirmar()"
       >
         Enviar Arquivo
       </button>
+      @if (erro) {
+        <p class="file-error" role="alert">{{ erro }}</p>
+      }
     </mat-dialog-actions>
   `,
   styles: [`
@@ -97,6 +106,11 @@ export interface FileUploadDialogData {
       &.has-file {
         border-style: solid;
         border-color: #8c2a3e;
+      }
+
+      &.dragging {
+        border-color: #2e7d32;
+        background: #f1f8e9;
       }
 
       .upload-icon {
@@ -141,6 +155,11 @@ export interface FileUploadDialogData {
         color: #888;
       }
     }
+    .file-error {
+      margin: 0.8rem auto 0 0;
+      color: #b3261e;
+      font-size: 0.82rem;
+    }
   `]
 })
 export class FileUploadDialogComponent {
@@ -149,24 +168,81 @@ export class FileUploadDialogComponent {
 
   arquivoSelecionado: File | null = null;
   previewUrl: string | null = null;
+  arrastando = false;
+  erro = '';
 
   onFileChange(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.arquivoSelecionado = input.files[0];
-
-      if (this.arquivoSelecionado.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = () => this.previewUrl = reader.result as string;
-        reader.readAsDataURL(this.arquivoSelecionado);
-      } else {
-        this.previewUrl = null;
-      }
+    if (input.files?.length) {
+      this.selecionarArquivo(input.files[0]);
     }
   }
 
+  aoArrastar(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.arrastando = true;
+  }
+
+  aoSair(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.arrastando = false;
+  }
+
+  aoSoltar(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.arrastando = false;
+    const arquivo = event.dataTransfer?.files[0];
+    if (arquivo) {
+      this.selecionarArquivo(arquivo);
+    }
+  }
+
+  private selecionarArquivo(arquivo: File): void {
+    this.erro = '';
+    const maxBytes = this.data.maxBytes ?? 10 * 1024 * 1024;
+    if (arquivo.size > maxBytes) {
+      this.arquivoSelecionado = null;
+      this.previewUrl = null;
+      this.erro = `O arquivo excede o limite de ${(maxBytes / (1024 * 1024)).toFixed(0)} MB.`;
+      return;
+    }
+
+    if (!this.tipoAceito(arquivo)) {
+      this.arquivoSelecionado = null;
+      this.previewUrl = null;
+      this.erro = 'O tipo deste arquivo não é aceito.';
+      return;
+    }
+
+    this.arquivoSelecionado = arquivo;
+    if (arquivo.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => this.previewUrl = reader.result as string;
+      reader.readAsDataURL(arquivo);
+    } else {
+      this.previewUrl = null;
+    }
+  }
+
+  private tipoAceito(arquivo: File): boolean {
+    const accept = this.data.accept;
+    if (!accept || accept === '*/*') {
+      return true;
+    }
+
+    return accept.split(',').some((regra) => {
+      const valor = regra.trim();
+      return valor.endsWith('/*')
+        ? arquivo.type.startsWith(valor.slice(0, -1))
+        : arquivo.type === valor;
+    });
+  }
+
   confirmar(): void {
-    if (this.arquivoSelecionado) {
+    if (this.arquivoSelecionado && !this.erro) {
       this.dialogRef.close(this.arquivoSelecionado);
     }
   }
