@@ -18,6 +18,7 @@ import {
   Sessao,
   Sistema,
   SistemaService,
+  UserContextService,
   Usuario,
   UsuarioService
 } from '../../../core';
@@ -52,6 +53,7 @@ export class PersonagemDetailComponent implements OnInit {
   readonly arquivoService = inject(ArquivoService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  readonly userContext = inject(UserContextService);
 
   idPersonagem!: number;
   personagem?: Personagem;
@@ -63,6 +65,14 @@ export class PersonagemDetailComponent implements OnInit {
   outrosPersonagens: Personagem[] = [];
 
   carregando = true;
+
+  get ehDono(): boolean {
+    const idDono = this.personagem
+      ? (this.personagem.usuario as Usuario)?.idUsuario ??
+        (this.personagem.usuario as { idUsuario: number })?.idUsuario
+      : null;
+    return idDono === this.userContext.currentUserId();
+  }
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');

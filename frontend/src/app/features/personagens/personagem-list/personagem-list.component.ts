@@ -60,7 +60,7 @@ export class PersonagemListComponent implements OnInit {
 
   carregando = true;
   filtroStatus: 'TODOS' | StatusPersonagem = 'TODOS';
-  apenasMeus = false;
+  apenasMeus = true;
   termoBusca = '';
 
   ngOnInit(): void {
@@ -116,6 +116,11 @@ export class PersonagemListComponent implements OnInit {
       return this.usuariosMap.get(id)!;
     }
     return (p.usuario as Usuario)?.nome || `Jogador #${id || '?'}`;
+  }
+
+  ehDono(p: Personagem): boolean {
+    const id = (p.usuario as Usuario)?.idUsuario ?? (p.usuario as { idUsuario: number })?.idUsuario;
+    return id === this.userContext.currentUserId();
   }
 
   confirmarExclusao(p: Personagem, event: Event): void {
