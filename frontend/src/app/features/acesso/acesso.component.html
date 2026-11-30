@@ -1,0 +1,123 @@
+<main class="access-page">
+  <section class="access-intro">
+    <div class="brand">
+      <mat-icon>shield</mat-icon>
+      <span>RPG Master</span>
+    </div>
+    <h1>Entre na mesa certa</h1>
+    <p>
+      Identifique-se para criar campanhas, jogar com seus personagens,
+      registrar sessões e manter suas anotações organizadas.
+    </p>
+    <ul>
+      <li><mat-icon>campaign</mat-icon> Conduza aventuras como Mestre.</li>
+      <li><mat-icon>groups</mat-icon> Participe das sessões com seus personagens.</li>
+      <li><mat-icon>auto_stories</mat-icon> Reúna fichas, inventário e diário em um só lugar.</li>
+    </ul>
+  </section>
+
+  <mat-card class="access-card">
+    <mat-card-header>
+      <mat-card-title>Acesso do participante</mat-card-title>
+      <mat-card-subtitle>Identidade local do projeto acadêmico</mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content>
+      <mat-tab-group animationDuration="150ms">
+        <mat-tab label="Entrar">
+          <form class="access-form" [formGroup]="formLogin" (ngSubmit)="entrar()">
+            <p class="tab-copy">
+              Informe o e-mail de uma conta cadastrada para recuperar seu contexto.
+            </p>
+
+            <mat-form-field appearance="outline">
+              <mat-label>E-mail</mat-label>
+              <input matInput type="email" autocomplete="email" formControlName="email" />
+              <mat-icon matSuffix>mail</mat-icon>
+              @if (formLogin.controls.email.hasError('required')) {
+                <mat-error>Informe seu e-mail.</mat-error>
+              } @else if (formLogin.controls.email.hasError('email')) {
+                <mat-error>Informe um e-mail válido.</mat-error>
+              }
+            </mat-form-field>
+
+            @if (erroLogin) {
+              <div class="form-error" role="alert">{{ erroLogin }}</div>
+            }
+
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="carregandoLogin"
+            >
+              @if (carregandoLogin) {
+                <mat-spinner diameter="20"></mat-spinner>
+              } @else {
+                <mat-icon>login</mat-icon>
+              }
+              Entrar
+            </button>
+          </form>
+        </mat-tab>
+
+        <mat-tab label="Cadastrar">
+          <form class="access-form" [formGroup]="formCadastro" (ngSubmit)="cadastrar()">
+            <p class="tab-copy">Crie seu perfil para assumir papéis de Mestre e Jogador.</p>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Nome</mat-label>
+              <input matInput autocomplete="name" formControlName="nome" maxlength="120" />
+              @if (formCadastro.controls.nome.hasError('required')) {
+                <mat-error>Informe seu nome.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>E-mail</mat-label>
+              <input matInput type="email" autocomplete="email" formControlName="email" />
+              <mat-icon matSuffix>mail</mat-icon>
+              @if (formCadastro.controls.email.hasError('required')) {
+                <mat-error>Informe seu e-mail.</mat-error>
+              } @else if (formCadastro.controls.email.hasError('email')) {
+                <mat-error>Informe um e-mail válido.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Data de nascimento</mat-label>
+              <input matInput type="date" formControlName="dataNascimento" />
+              @if (formCadastro.controls.dataNascimento.hasError('required')) {
+                <mat-error>Informe sua data de nascimento.</mat-error>
+              }
+            </mat-form-field>
+
+            @if (erroCadastro) {
+              <div class="form-error" role="alert">{{ erroCadastro }}</div>
+            }
+
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="carregandoCadastro"
+            >
+              @if (carregandoCadastro) {
+                <mat-spinner diameter="20"></mat-spinner>
+              } @else {
+                <mat-icon>person_add</mat-icon>
+              }
+              Criar conta
+            </button>
+          </form>
+        </mat-tab>
+      </mat-tab-group>
+
+      <p class="security-note">
+        <mat-icon>info</mat-icon>
+        Este acesso identifica o participante neste projeto. Ele não autentica credenciais
+        nem protege dados contra acesso de outras pessoas.
+      </p>
+    </mat-card-content>
+  </mat-card>
+</main>
