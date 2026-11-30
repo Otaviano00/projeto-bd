@@ -33,6 +33,7 @@ import { ItemDialogComponent } from '../dialogs/item-dialog.component';
 import { NPCDialogComponent } from '../dialogs/npc-dialog.component';
 import { MonstroDialogComponent } from '../dialogs/monstro-dialog.component';
 import { CenarioDialogComponent } from '../dialogs/cenario-dialog.component';
+import { GerenciarVinculosDialogComponent } from '../dialogs/gerenciar-vinculos-dialog.component';
 
 @Component({
   selector: 'app-compendio-hub',
@@ -256,6 +257,24 @@ export class CompendioHubComponent implements OnInit {
     this.dialog.open(FichasTemplateManagerDialogComponent, {
       data: { sistema },
       width: '600px'
+    });
+  }
+
+  gerenciarRelacoesSistema(sistema: Sistema): void {
+    this.dialog.open(GerenciarVinculosDialogComponent, {
+      data: { modo: 'sistema', sistema },
+      width: '680px'
+    });
+  }
+
+  gerenciarSistemasEntidade(
+    tipoEntidade: 'itens' | 'npcs' | 'monstros',
+    idEntidade: number,
+    nomeEntidade: string
+  ): void {
+    this.dialog.open(GerenciarVinculosDialogComponent, {
+      data: { modo: 'entidade', tipoEntidade, idEntidade, nomeEntidade },
+      width: '680px'
     });
   }
 

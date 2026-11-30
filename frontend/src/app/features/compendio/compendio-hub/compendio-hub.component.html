@@ -75,6 +75,14 @@
                 <mat-card-actions align="end" class="card-actions">
                   <button
                     mat-stroked-button
+                    (click)="gerenciarRelacoesSistema(s)"
+                    matTooltip="Gerenciar itens, NPCs, monstros e personagens do sistema"
+                  >
+                    <mat-icon>hub</mat-icon>
+                    Relações
+                  </button>
+                  <button
+                    mat-stroked-button
                     color="primary"
                     (click)="gerenciarTemplatesFicha(s)"
                     matTooltip="Modelos de ficha em PDF/Imagem"
@@ -152,6 +160,13 @@
                 </mat-card-content>
 
                 <mat-card-actions align="end" class="card-actions">
+                  <button
+                    mat-icon-button
+                    (click)="gerenciarSistemasEntidade('itens', i.idItem!, i.nome)"
+                    matTooltip="Sistemas e fichas"
+                  >
+                    <mat-icon>casino</mat-icon>
+                  </button>
                   <button mat-icon-button (click)="abrirDialogItem(i)" matTooltip="Editar">
                     <mat-icon>edit</mat-icon>
                   </button>
@@ -220,6 +235,13 @@
                 </mat-card-content>
 
                 <mat-card-actions align="end" class="card-actions">
+                  <button
+                    mat-icon-button
+                    (click)="gerenciarSistemasEntidade('monstros', m.idMonstro!, m.nome)"
+                    matTooltip="Sistemas e fichas"
+                  >
+                    <mat-icon>casino</mat-icon>
+                  </button>
                   <button mat-icon-button (click)="abrirDialogMonstro(m)" matTooltip="Editar">
                     <mat-icon>edit</mat-icon>
                   </button>
@@ -288,6 +310,13 @@
                 </mat-card-content>
 
                 <mat-card-actions align="end" class="card-actions">
+                  <button
+                    mat-icon-button
+                    (click)="gerenciarSistemasEntidade('npcs', n.idNpc!, n.nome)"
+                    matTooltip="Sistemas e fichas"
+                  >
+                    <mat-icon>casino</mat-icon>
+                  </button>
                   <button mat-icon-button (click)="abrirDialogNpc(n)" matTooltip="Editar">
                     <mat-icon>edit</mat-icon>
                   </button>
