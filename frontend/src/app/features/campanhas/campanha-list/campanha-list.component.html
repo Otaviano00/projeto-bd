@@ -39,7 +39,20 @@
       <mat-button-toggle value="ATIVA">Ativas</mat-button-toggle>
       <mat-button-toggle value="INATIVA">Inativas</mat-button-toggle>
     </mat-button-toggle-group>
+
+    <mat-button-toggle-group [(ngModel)]="filtroPapel" aria-label="Filtro por papel">
+      <mat-button-toggle value="TODAS">Todas as campanhas</mat-button-toggle>
+      <mat-button-toggle value="MESTRANDO">Mestrando</mat-button-toggle>
+      <mat-button-toggle value="PARTICIPANDO">Participando</mat-button-toggle>
+    </mat-button-toggle-group>
   </div>
+
+  @if (erroParticipacoes) {
+    <div class="participation-warning">
+      <mat-icon>warning</mat-icon>
+      Algumas participações não puderam ser carregadas. O filtro “Participando” pode estar incompleto.
+    </div>
+  }
 
   <!-- Loading State -->
   @if (carregando) {
@@ -55,13 +68,13 @@
       <mat-icon class="empty-icon">menu_book</mat-icon>
       <h3>Nenhuma campanha encontrada</h3>
       <p>
-        @if (termoBusca || filtroStatus !== 'TODAS') {
+        @if (termoBusca || filtroStatus !== 'TODAS' || filtroPapel !== 'TODAS') {
           Tente ajustar os filtros ou a busca.
         } @else {
           Crie a primeira campanha para iniciar a aventura!
         }
       </p>
-      @if (!termoBusca && filtroStatus === 'TODAS') {
+      @if (!termoBusca && filtroStatus === 'TODAS' && filtroPapel === 'TODAS') {
         <a mat-flat-button color="primary" routerLink="/campanhas/nova">
           <mat-icon>add</mat-icon>
           Criar Campanha
@@ -85,6 +98,11 @@
               <span class="status-badge" [class.ativa]="c.status === 'ATIVA'" [class.inativa]="c.status === 'INATIVA'">
                 {{ c.status }}
               </span>
+              @if (ehMestre(c)) {
+                <span class="role-badge master">Mestre</span>
+              } @else if (participa(c)) {
+                <span class="role-badge player">Jogador</span>
+              }
             </mat-card-title>
           </mat-card-header>
 
@@ -121,21 +139,23 @@
           </mat-card-content>
 
           <mat-card-actions align="end" class="card-actions">
-            <button
-              mat-icon-button
-              color="warn"
-              matTooltip="Excluir campanha"
-              (click)="confirmarExclusao(c, $event)"
-            >
-              <mat-icon>delete_outline</mat-icon>
-            </button>
-            <a
-              mat-icon-button
-              matTooltip="Editar dados da campanha"
-              [routerLink]="['/campanhas', c.idCampanha, 'editar']"
-            >
-              <mat-icon>edit</mat-icon>
-            </a>
+            @if (ehMestre(c)) {
+              <button
+                mat-icon-button
+                color="warn"
+                matTooltip="Excluir campanha"
+                (click)="confirmarExclusao(c, $event)"
+              >
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+              <a
+                mat-icon-button
+                matTooltip="Editar dados da campanha"
+                [routerLink]="['/campanhas', c.idCampanha, 'editar']"
+              >
+                <mat-icon>edit</mat-icon>
+              </a>
+            }
             <a
               mat-flat-button
               color="primary"

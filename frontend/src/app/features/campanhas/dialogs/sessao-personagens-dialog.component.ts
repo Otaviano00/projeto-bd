@@ -9,17 +9,26 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDialog } from '@angular/material/dialog';
+import { Router } from '@angular/router';
 
 import {
   Personagem,
   PersonagemService,
   Sessao,
-  SessaoService
+  SessaoService,
+  UserContextService,
+  Usuario
 } from '../../../core';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData
+} from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 export interface SessaoPersonagensDialogData {
   idCampanha: number;
   sessao: Sessao;
+  podeGerenciar: boolean;
 }
 
 @Component({
@@ -46,7 +55,7 @@ export interface SessaoPersonagensDialogData {
       <!-- Seletor para adicionar novo personagem participante -->
       <div class="add-row">
         <mat-form-field appearance="outline" class="select-field">
-          <mat-label>Adicionar Personagem</mat-label>
+          <mat-label>{{ data.podeGerenciar ? 'Adicionar Personagem' : 'Meu personagem' }}</mat-label>
           <mat-select [(ngModel)]="idPersonagemSelecionado">
             @for (p of personagensDisponiveis; track p.idPersonagem) {
               <mat-option [value]="p.idPersonagem">
@@ -75,11 +84,19 @@ export interface SessaoPersonagensDialogData {
         <div class="loading-box">
           <mat-spinner diameter="32"></mat-spinner>
         </div>
-      } @else if (presentes.length === 0) {
-        <p class="empty-text">Nenhum personagem registrado nesta sessão ainda.</p>
+      } @else if (participantesVisiveis.length === 0) {
+        <p class="empty-text">
+          {{ data.podeGerenciar ? 'Nenhum personagem registrado nesta sessão ainda.' : 'Você ainda não entrou nesta sessão.' }}
+        </p>
+        @if (!data.podeGerenciar && meusPersonagens.length === 0) {
+          <button mat-stroked-button color="primary" (click)="criarPersonagem()">
+            <mat-icon>person_add</mat-icon>
+            Criar personagem
+          </button>
+        }
       } @else {
         <mat-list class="characters-list">
-          @for (p of presentes; track p.idPersonagem) {
+          @for (p of participantesVisiveis; track p.idPersonagem) {
             <mat-list-item class="character-item">
               <mat-icon matListItemIcon>person</mat-icon>
               <div matListItemTitle class="item-name">{{ p.nome }}</div>
@@ -157,6 +174,9 @@ export class SessaoPersonagensDialogComponent implements OnInit {
   private readonly sessaoService = inject(SessaoService);
   private readonly personagemService = inject(PersonagemService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
+  readonly userContext = inject(UserContextService);
 
   presentes: Personagem[] = [];
   todosPersonagens: Personagem[] = [];
@@ -190,7 +210,20 @@ export class SessaoPersonagensDialogComponent implements OnInit {
 
   get personagensDisponiveis(): Personagem[] {
     const presentesIds = new Set(this.presentes.map(p => p.idPersonagem));
-    return this.todosPersonagens.filter(p => !presentesIds.has(p.idPersonagem));
+    return this.todosPersonagens.filter(
+      (p) => !presentesIds.has(p.idPersonagem) &&
+        (this.data.podeGerenciar || this.ehMeuPersonagem(p))
+    );
+  }
+
+  get meusPersonagens(): Personagem[] {
+    return this.todosPersonagens.filter((p) => this.ehMeuPersonagem(p));
+  }
+
+  get participantesVisiveis(): Personagem[] {
+    return this.data.podeGerenciar
+      ? this.presentes
+      : this.presentes.filter((p) => this.ehMeuPersonagem(p));
   }
 
   adicionarParticipante(): void {
@@ -211,12 +244,39 @@ export class SessaoPersonagensDialogComponent implements OnInit {
   }
 
   removerParticipante(idPersonagem: number): void {
-    const numSessao = this.data.sessao.id!.numeroSessao;
-    this.sessaoService.desassociarPersonagem(this.data.idCampanha, numSessao, idPersonagem).subscribe({
-      next: () => {
-        this.snackBar.open('Presença removida!', 'OK', { duration: 2500 });
-        this.carregarDados();
-      }
-    });
+    const data: ConfirmDialogData = {
+      titulo: 'Sair desta sessão',
+      mensagem: 'Deseja remover a presença deste personagem na sessão?',
+      textoConfirmar: 'Remover presença',
+      corBotao: 'warn',
+      icone: 'logout'
+    };
+
+    this.dialog.open(ConfirmDialogComponent, { data, width: '420px' })
+      .afterClosed()
+      .subscribe((confirmado) => {
+        if (!confirmado) {
+          return;
+        }
+
+        const numSessao = this.data.sessao.id!.numeroSessao;
+        this.sessaoService.desassociarPersonagem(this.data.idCampanha, numSessao, idPersonagem).subscribe({
+          next: () => {
+            this.snackBar.open('Presença removida!', 'OK', { duration: 2500 });
+            this.carregarDados();
+          }
+        });
+      });
+  }
+
+  criarPersonagem(): void {
+    this.dialogRef.close();
+    void this.router.navigate(['/personagens/novo']);
+  }
+
+  private ehMeuPersonagem(personagem: Personagem): boolean {
+    const idUsuario = (personagem.usuario as Usuario)?.idUsuario ??
+      (personagem.usuario as { idUsuario: number })?.idUsuario;
+    return idUsuario === this.userContext.currentUserId();
   }
 }

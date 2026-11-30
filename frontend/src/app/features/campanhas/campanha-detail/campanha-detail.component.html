@@ -27,12 +27,14 @@
         </div>
 
         <div class="header-actions">
-          <a mat-stroked-button [routerLink]="['/campanhas', campanha.idCampanha, 'editar']">
-            <mat-icon>edit</mat-icon>
-            Editar
-          </a>
+          @if (ehMestre) {
+            <a mat-stroked-button [routerLink]="['/campanhas', campanha.idCampanha, 'editar']">
+              <mat-icon>edit</mat-icon>
+              Editar
+            </a>
+          }
 
-          @if (campanha.status === 'ATIVA') {
+          @if (ehMestre && campanha.status === 'ATIVA') {
             <button
               mat-flat-button
               color="warn"
@@ -120,17 +122,20 @@
               </div>
 
               <div class="action-buttons">
-                <button
-                  mat-stroked-button
-                  (click)="renumerarSessoes()"
-                  [disabled]="executandoAcao || sessoes.length === 0"
-                  matTooltip="Reorganiza a numeração de 1..N via Procedure 'sp_renumerar_sessoes'"
-                >
-                  <mat-icon>format_list_numbered</mat-icon>
-                  Renumerar
-                </button>
+                @if (ehMestre) {
+                  <button
+                    mat-stroked-button
+                    (click)="renumerarSessoes()"
+                    [disabled]="executandoAcao || sessoes.length === 0"
+                    matTooltip="Reorganiza a numeração de 1..N via Procedure 'sp_renumerar_sessoes'"
+                  >
+                    <mat-icon>format_list_numbered</mat-icon>
+                    Renumerar
+                  </button>
+                }
 
-                <button
+                @if (ehMestre) {
+                  <button
                   mat-flat-button
                   color="primary"
                   (click)="abrirDialogNovaSessao()"
@@ -139,7 +144,8 @@
                 >
                   <mat-icon>add</mat-icon>
                   Nova Sessão
-                </button>
+                  </button>
+                }
               </div>
             </div>
 
@@ -192,21 +198,23 @@
                             <mat-icon>groups</mat-icon>
                             Presença
                           </button>
-                          <button
+                          @if (ehMestre) {
+                            <button
                             mat-icon-button
                             matTooltip="Editar sessão"
                             (click)="abrirDialogEditarSessao(s)"
                           >
                             <mat-icon>edit</mat-icon>
-                          </button>
-                          <button
+                            </button>
+                            <button
                             mat-icon-button
                             color="warn"
                             matTooltip="Excluir sessão"
                             (click)="confirmarExclusaoSessao(s)"
                           >
                             <mat-icon>delete_outline</mat-icon>
-                          </button>
+                            </button>
+                          }
                         </div>
                       </div>
 
@@ -237,19 +245,23 @@
                 <p>Aliados, vilões, informantes e mercadores.</p>
               </div>
 
-              <button mat-flat-button color="primary" (click)="abrirDialogAssociarNpc()">
-                <mat-icon>person_add</mat-icon>
-                Vincular NPC
-              </button>
+              @if (ehMestre) {
+                <button mat-flat-button color="primary" (click)="abrirDialogAssociarNpc()">
+                  <mat-icon>person_add</mat-icon>
+                  Vincular NPC
+                </button>
+              }
             </div>
 
             @if (npcs.length === 0) {
               <div class="empty-tab">
                 <mat-icon class="empty-icon">contacts</mat-icon>
                 <p>Nenhum NPC vinculado a esta campanha.</p>
-                <button mat-flat-button color="primary" (click)="abrirDialogAssociarNpc()">
-                  Vincular Primeiro NPC
-                </button>
+                @if (ehMestre) {
+                  <button mat-flat-button color="primary" (click)="abrirDialogAssociarNpc()">
+                    Vincular Primeiro NPC
+                  </button>
+                }
               </div>
             } @else {
               <div class="entity-grid">
@@ -267,10 +279,12 @@
                       }
                     </mat-card-content>
                     <mat-card-actions align="end">
-                      <button mat-button color="warn" (click)="desassociarNpc(npc)">
-                        <mat-icon>link_off</mat-icon>
-                        Desvincular
-                      </button>
+                      @if (ehMestre) {
+                        <button mat-button color="warn" (click)="desassociarNpc(npc)">
+                          <mat-icon>link_off</mat-icon>
+                          Desvincular
+                        </button>
+                      }
                     </mat-card-actions>
                   </mat-card>
                 }
@@ -293,19 +307,23 @@
                 <p>Ambientes onde a narrativa e os encontros acontecem.</p>
               </div>
 
-              <button mat-flat-button color="primary" (click)="abrirDialogAssociarCenario()">
-                <mat-icon>add_location_alt</mat-icon>
-                Vincular Cenário
-              </button>
+              @if (ehMestre) {
+                <button mat-flat-button color="primary" (click)="abrirDialogAssociarCenario()">
+                  <mat-icon>add_location_alt</mat-icon>
+                  Vincular Cenário
+                </button>
+              }
             </div>
 
             @if (cenarios.length === 0) {
               <div class="empty-tab">
                 <mat-icon class="empty-icon">map</mat-icon>
                 <p>Nenhum cenário vinculado a esta campanha.</p>
-                <button mat-flat-button color="primary" (click)="abrirDialogAssociarCenario()">
-                  Vincular Primeiro Cenário
-                </button>
+                @if (ehMestre) {
+                  <button mat-flat-button color="primary" (click)="abrirDialogAssociarCenario()">
+                    Vincular Primeiro Cenário
+                  </button>
+                }
               </div>
             } @else {
               <div class="entity-grid">
@@ -320,10 +338,12 @@
                       <p class="entity-desc">{{ c.descricao }}</p>
                     </mat-card-content>
                     <mat-card-actions align="end">
-                      <button mat-button color="warn" (click)="desassociarCenario(c)">
-                        <mat-icon>link_off</mat-icon>
-                        Desvincular
-                      </button>
+                      @if (ehMestre) {
+                        <button mat-button color="warn" (click)="desassociarCenario(c)">
+                          <mat-icon>link_off</mat-icon>
+                          Desvincular
+                        </button>
+                      }
                     </mat-card-actions>
                   </mat-card>
                 }

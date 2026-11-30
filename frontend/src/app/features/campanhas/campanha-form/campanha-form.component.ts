@@ -57,7 +57,7 @@ export class CampanhaFormComponent implements OnInit {
   private readonly sistemaService = inject(SistemaService);
   private readonly npcService = inject(NpcService);
   private readonly cenarioService = inject(CenarioService);
-  private readonly userContext = inject(UserContextService);
+  readonly userContext = inject(UserContextService);
   private readonly snackBar = inject(MatSnackBar);
 
   form!: FormGroup;
@@ -106,9 +106,16 @@ export class CampanhaFormComponent implements OnInit {
       this.idCampanha = +paramId;
       this.campanhaService.buscarPorId(this.idCampanha).subscribe({
         next: (campanha) => {
+          const idMestre = (campanha.mestre as Usuario)?.idUsuario ??
+            (campanha.mestre as { idUsuario: number })?.idUsuario;
+          if (idMestre !== this.userContext.currentUserId()) {
+            void this.router.navigate(['/campanhas', this.idCampanha]);
+            return;
+          }
+
           this.form.patchValue({
             nome: campanha.nome,
-            idMestre: (campanha.mestre as Usuario)?.idUsuario ?? (campanha.mestre as { idUsuario: number })?.idUsuario,
+            idMestre,
             idSistema: (campanha.sistema as Sistema)?.idSistema ?? (campanha.sistema as { idSistema: number })?.idSistema,
             status: campanha.status ?? 'ATIVA',
             descricao: campanha.descricao ?? '',
@@ -137,7 +144,7 @@ export class CampanhaFormComponent implements OnInit {
 
     const payloadCampanha: Campanha = {
       nome: v.nome,
-      mestre: { idUsuario: +v.idMestre },
+      mestre: { idUsuario: this.userContext.currentUserId()! },
       sistema: { idSistema: +v.idSistema },
       descricao: v.descricao,
       historia: v.historia,
