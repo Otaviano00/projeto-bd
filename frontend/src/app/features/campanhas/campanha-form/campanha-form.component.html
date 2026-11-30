@@ -1,0 +1,167 @@
+<div class="form-container">
+  <div class="breadcrumb-nav">
+    <a routerLink="/campanhas" class="back-link">
+      <mat-icon>arrow_back</mat-icon>
+      Voltar para Campanhas
+    </a>
+  </div>
+
+  <mat-card class="form-card">
+    <mat-card-header>
+      <mat-card-title class="card-title">
+        <mat-icon class="header-icon">{{ modoEdicao ? 'edit' : 'add_circle' }}</mat-icon>
+        {{ modoEdicao ? 'Editar Campanha' : 'Criar Nova Campanha' }}
+      </mat-card-title>
+      <mat-card-subtitle>
+        {{ modoEdicao ? 'Altere os dados gerais da campanha' : 'Defina os detalhes e o sistema de regras para a nova aventura' }}
+      </mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content class="card-body">
+      @if (carregandoDados) {
+        <div class="loading-box">
+          <mat-spinner diameter="40"></mat-spinner>
+          <p>Carregando formulário...</p>
+        </div>
+      } @else {
+        <form [formGroup]="form" (ngSubmit)="salvar()">
+          <!-- Nome da Campanha -->
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Nome da Campanha</mat-label>
+            <input matInput formControlName="nome" placeholder="Ex: A Mina Perdida de Phandelver" />
+            <mat-icon matSuffix>title</mat-icon>
+            @if (form.get('nome')?.hasError('required')) {
+              <mat-error>O nome da campanha é obrigatório</mat-error>
+            }
+          </mat-form-field>
+
+          <!-- Grid Mestre, Sistema e Status -->
+          <div class="fields-row">
+            <!-- Mestre da Campanha -->
+            <mat-form-field appearance="outline" class="flex-field">
+              <mat-label>Mestre (Usuário)</mat-label>
+              <mat-select formControlName="idMestre">
+                @for (u of usuarios; track u.idUsuario) {
+                  <mat-option [value]="u.idUsuario">
+                    {{ u.nome }} ({{ u.email }})
+                  </mat-option>
+                }
+              </mat-select>
+              <mat-icon matSuffix>person</mat-icon>
+              @if (form.get('idMestre')?.hasError('required')) {
+                <mat-error>Selecione o mestre responsável</mat-error>
+              }
+            </mat-form-field>
+
+            <!-- Sistema de Regras -->
+            <mat-form-field appearance="outline" class="flex-field">
+              <mat-label>Sistema de Regras</mat-label>
+              <mat-select formControlName="idSistema">
+                @for (s of sistemas; track s.idSistema) {
+                  <mat-option [value]="s.idSistema">
+                    {{ s.nome }} @if (s.edicao) { ({{ s.edicao }}) }
+                  </mat-option>
+                }
+              </mat-select>
+              <mat-icon matSuffix>casino</mat-icon>
+              @if (form.get('idSistema')?.hasError('required')) {
+                <mat-error>Selecione o sistema de regras</mat-error>
+              }
+            </mat-form-field>
+
+            <!-- Status (apenas em edição) -->
+            @if (modoEdicao) {
+              <mat-form-field appearance="outline" class="status-field">
+                <mat-label>Status</mat-label>
+                <mat-select formControlName="status">
+                  <mat-option value="ATIVA">ATIVA</mat-option>
+                  <mat-option value="INATIVA">INATIVA</mat-option>
+                </mat-select>
+              </mat-form-field>
+            }
+          </div>
+
+          <!-- Descrição Breve -->
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Descrição Rápida (Gancho da Campanha)</mat-label>
+            <textarea
+              matInput
+              rows="3"
+              formControlName="descricao"
+              placeholder="Uma breve introdução sobre a trama, o objetivo e o clima da aventura..."
+            ></textarea>
+          </mat-form-field>
+
+          <!-- História Detalhada -->
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>História / Lore de Fundo (Opcional)</mat-label>
+            <textarea
+              matInput
+              rows="5"
+              formControlName="historia"
+              placeholder="Histórico completo do mundo, eventos passados ou anotações gerais..."
+            ></textarea>
+          </mat-form-field>
+
+          <!-- Seção de Criação Completa (Transacional com NPCs e Cenários) -->
+          @if (!modoEdicao) {
+            <div class="completa-box">
+              <mat-checkbox [(ngModel)]="criacaoCompleta" [ngModelOptions]="{standalone: true}">
+                <strong>Criação Completa:</strong> Vincular NPCs e Cenários iniciais em lote nesta mesma transação
+              </mat-checkbox>
+
+              @if (criacaoCompleta) {
+                <div class="completa-fields">
+                  <!-- Múltiplos NPCs -->
+                  <mat-form-field appearance="outline" class="full-width">
+                    <mat-label>Vincular NPCs Iniciais</mat-label>
+                    <mat-select formControlName="idsNpcs" multiple>
+                      @for (npc of todosNpcs; track npc.idNpc) {
+                        <mat-option [value]="npc.idNpc">
+                          {{ npc.nome }} - {{ npc.descricao }}
+                        </mat-option>
+                      }
+                    </mat-select>
+                    <mat-hint>Selecione um ou mais NPCs do compêndio</mat-hint>
+                  </mat-form-field>
+
+                  <!-- Múltiplos Cenários -->
+                  <mat-form-field appearance="outline" class="full-width">
+                    <mat-label>Vincular Cenários Iniciais</mat-label>
+                    <mat-select formControlName="idsCenarios" multiple>
+                      @for (c of todosCenarios; track c.idCenario) {
+                        <mat-option [value]="c.idCenario">
+                          {{ c.nome }} - {{ c.descricao }}
+                        </mat-option>
+                      }
+                    </mat-select>
+                    <mat-hint>Selecione os locais e cenários iniciais</mat-hint>
+                  </mat-form-field>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Botões de Ação -->
+          <div class="actions-row">
+            <button mat-button type="button" routerLink="/campanhas" [disabled]="salvando">
+              Cancelar
+            </button>
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="salvando || form.invalid"
+              class="btn-save"
+            >
+              @if (salvando) {
+                <mat-spinner diameter="20" class="spinner-btn"></mat-spinner>
+              }
+              {{ modoEdicao ? 'Salvar Alterações' : 'Criar Campanha' }}
+            </button>
+          </div>
+        </form>
+      }
+    </mat-card-content>
+  </mat-card>
+</div>

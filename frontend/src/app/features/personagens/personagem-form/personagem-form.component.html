@@ -1,0 +1,86 @@
+<div class="form-container">
+  <div class="breadcrumb-nav">
+    <a routerLink="/personagens" class="back-link">
+      <mat-icon>arrow_back</mat-icon>
+      Voltar para Personagens
+    </a>
+  </div>
+
+  <mat-card class="form-card">
+    <mat-card-header>
+      <mat-card-title class="card-title">
+        <mat-icon class="header-icon">{{ modoEdicao ? 'edit' : 'person_add' }}</mat-icon>
+        {{ modoEdicao ? 'Editar Personagem' : 'Criar Novo Personagem' }}
+      </mat-card-title>
+      <mat-card-subtitle>
+        {{ modoEdicao ? 'Altere as informações cadastrais do personagem' : 'Defina o nome e o jogador proprietário do herói' }}
+      </mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content class="card-body">
+      @if (carregando) {
+        <div class="loading-box">
+          <mat-spinner diameter="40"></mat-spinner>
+          <p>Carregando formulário...</p>
+        </div>
+      } @else {
+        <form [formGroup]="form" (ngSubmit)="salvar()">
+          <!-- Nome do Personagem -->
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Nome do Personagem</mat-label>
+            <input matInput formControlName="nome" placeholder="Ex: Galadriel, Conan, Geralt..." />
+            <mat-icon matSuffix>badge</mat-icon>
+            @if (form.get('nome')?.hasError('required')) {
+              <mat-error>O nome do personagem é obrigatório</mat-error>
+            }
+          </mat-form-field>
+
+          <div class="fields-row">
+            <!-- Jogador (Usuário) -->
+            <mat-form-field appearance="outline" class="flex-field">
+              <mat-label>Jogador Proprietário</mat-label>
+              <mat-select formControlName="idUsuario">
+                @for (u of usuarios; track u.idUsuario) {
+                  <mat-option [value]="u.idUsuario">
+                    {{ u.nome }} ({{ u.email }})
+                  </mat-option>
+                }
+              </mat-select>
+              <mat-icon matSuffix>person</mat-icon>
+              @if (form.get('idUsuario')?.hasError('required')) {
+                <mat-error>Selecione o jogador proprietário</mat-error>
+              }
+            </mat-form-field>
+
+            <!-- Status do Personagem -->
+            <mat-form-field appearance="outline" class="status-field">
+              <mat-label>Status</mat-label>
+              <mat-select formControlName="status">
+                <mat-option value="ATIVO">ATIVO</mat-option>
+                <mat-option value="INATIVO">INATIVO</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <div class="actions-row">
+            <button mat-button type="button" routerLink="/personagens" [disabled]="salvando">
+              Cancelar
+            </button>
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="salvando || form.invalid"
+              class="btn-save"
+            >
+              @if (salvando) {
+                <mat-spinner diameter="20" class="spinner-btn"></mat-spinner>
+              }
+              {{ modoEdicao ? 'Salvar Alterações' : 'Criar Personagem' }}
+            </button>
+          </div>
+        </form>
+      }
+    </mat-card-content>
+  </mat-card>
+</div>

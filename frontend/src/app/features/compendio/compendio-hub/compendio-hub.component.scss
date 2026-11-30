@@ -1,0 +1,221 @@
+.page-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+
+.page-header {
+  margin-bottom: 1.5rem;
+
+  .title-group {
+    .page-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 1.85rem;
+      margin: 0 0 0.25rem 0;
+      color: #2a131a;
+
+      .title-icon {
+        font-size: 32px;
+        width: 32px;
+        height: 32px;
+        color: #8c2a3e;
+      }
+    }
+
+    .page-subtitle {
+      margin: 0;
+      color: #666;
+      font-size: 0.95rem;
+    }
+  }
+}
+
+.toolbar-search {
+  margin-bottom: 1.5rem;
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #e0deda;
+    border-radius: 8px;
+    padding: 0.4rem 0.85rem;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    max-width: 480px;
+
+    .search-icon {
+      color: #777;
+      margin-right: 0.5rem;
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+    }
+
+    .search-input {
+      border: none;
+      background: transparent;
+      outline: none;
+      font-size: 0.95rem;
+      width: 100%;
+      color: #333;
+    }
+
+    .clear-btn {
+      width: 28px;
+      height: 28px;
+      line-height: 28px;
+    }
+  }
+}
+
+.compendio-card {
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+  border: 1px solid #ebe7e1;
+
+  .tab-icon {
+    margin-right: 0.35rem;
+  }
+
+  .tab-body {
+    padding: 1.5rem;
+  }
+}
+
+.tab-action-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid #f0eee9;
+  padding-bottom: 1rem;
+
+  .action-info {
+    h3 {
+      margin: 0 0 0.2rem 0;
+      font-size: 1.15rem;
+      color: #2a131a;
+    }
+    p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: #777;
+    }
+  }
+}
+
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.25rem;
+}
+
+.entity-card {
+  border: 1px solid #eeebe6;
+  border-radius: 8px;
+  background: #fff;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  overflow: hidden;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.06);
+  }
+
+  .card-avatar {
+    color: #8c2a3e;
+  }
+
+  .card-text {
+    padding-top: 0.5rem;
+
+    .desc {
+      font-size: 0.9rem;
+      color: #444;
+      line-height: 1.45;
+      margin: 0 0 0.4rem 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .lore {
+      font-size: 0.85rem;
+      color: #777;
+      margin: 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .book-info {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.9rem;
+      color: #555;
+      margin: 0.25rem 0;
+
+      .mini-icon {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+        color: #8c2a3e;
+      }
+    }
+  }
+
+  .card-actions {
+    border-top: 1px solid #f6f4f0;
+    padding: 0.35rem 0.75rem;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+
+  &.with-media {
+    .media-banner {
+      position: relative;
+      height: 140px;
+      background: #2a131a;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      .media-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .media-placeholder {
+        .mat-icon {
+          font-size: 48px;
+          width: 48px;
+          height: 48px;
+          color: rgba(229, 184, 105, 0.5);
+        }
+      }
+
+      .media-hover-actions {
+        position: absolute;
+        bottom: 8px;
+        right: 8px;
+        display: flex;
+        gap: 0.4rem;
+        button {
+          transform: scale(0.8);
+        }
+      }
+    }
+  }
+}
