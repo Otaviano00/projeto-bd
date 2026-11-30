@@ -13,27 +13,31 @@
       <mat-icon>groups</mat-icon>
       Personagens
     </a>
+    <a mat-button routerLink="/compendio" routerLinkActive="active-link">
+      <mat-icon>auto_stories</mat-icon>
+      Compêndio
+    </a>
+    <a mat-button routerLink="/anotacoes" routerLinkActive="active-link">
+      <mat-icon>edit_note</mat-icon>
+      Anotações
+    </a>
   </nav>
 
   <span class="spacer"></span>
 
-  <div class="user-selector-area">
-    <mat-icon class="user-icon">account_circle</mat-icon>
-    <span class="label-user">Usuário Atual:</span>
+  <button mat-button class="account-button" [matMenuTriggerFor]="accountMenu">
+    <mat-icon>account_circle</mat-icon>
+    <span>
+      <strong>{{ userContext.currentUserName() }}</strong>
+      <small>{{ userContext.currentUser()?.email }}</small>
+    </span>
+    <mat-icon class="chevron">expand_more</mat-icon>
+  </button>
 
-    @if (usuarios.length > 0) {
-      <select
-        class="custom-user-select"
-        [value]="userContext.currentUserId() ?? ''"
-        (change)="trocarUsuario(+$any($event.target).value)"
-        matTooltip="Selecione o usuário ativo para simular sessões de Mestre ou Jogador"
-      >
-        @for (u of usuarios; track u.idUsuario) {
-          <option [value]="u.idUsuario">{{ u.nome }} (ID: {{ u.idUsuario }})</option>
-        }
-      </select>
-    } @else {
-      <span class="no-user">Carregando usuários...</span>
-    }
-  </div>
+  <mat-menu #accountMenu="matMenu" xPosition="before">
+    <button mat-menu-item (click)="trocarConta()">
+      <mat-icon>switch_account</mat-icon>
+      Trocar ou sair da conta
+    </button>
+  </mat-menu>
 </mat-toolbar>
