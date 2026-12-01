@@ -60,17 +60,19 @@ A arquitetura do banco de dados foi concebida para suportar diferentes sistemas 
 
 <div style="page-break-before: always;"></div>
 
-# 7. Diagrama da Camada de Persistência e Mapeamento ORM
+# 7. Diagrama da Camada de Persistência
 
-![Diagrama da Camada de Persistência e Mapeamento ORM](./db/DER_MER/orm.png)
+![Diagrama da Camada de Persistência e Mapeamento para Tabela](./db/diagrama_camada_mapeamento_tabela.png)
 
-O diagrama ilustra como a interface gráfica acessa a camada de persistência e como ocorre o mapeamento Objeto-Relacional (ORM) entre a aplicação Java (Spring Boot / Spring Data JPA) e o banco de dados MySQL (`gerenciamento_rpg`):
+O `PersonagemDao` acessa o banco MySQL via queries nativas e mapeia os resultados para a entidade `Personagem`. Embora `Personagem` seja anotada como entidade JPA, o CRUD implementado no projeto não é executado por um `JpaRepository` ou pelo `EntityManager`: o DAO monta comandos SQL e utiliza JDBC, `DataSource` e `NamedPreparedStatement` para inserir, consultar, atualizar e excluir registros. A classe de entidade organiza o modelo de domínio e declara, por meio das anotações JPA, a correspondência conceitual com a tabela `PERSONAGEM`.
 
-- **Acesso à Camada de Persistência:** A interface gráfica comunica-se exclusivamente via requisições HTTP (REST) com a camada de controle (`PersonagemController`), que delega as regras de negócio ao `PersonagemService` e aciona o `PersonagemRepository` (Spring Data JPA), responsável por executar as operações CRUD no MySQL via JDBC.
-- **Mapeamento ORM (`PERSONAGEM`):** A classe `@Entity` `Personagem` espelha a tabela relacional `PERSONAGEM`, mapeando a chave primária automática (`idPersonagem` $\leftrightarrow$ `id_personagem AUTO_INCREMENT`), a chave estrangeira (`usuario` $\leftrightarrow$ `id_usuario`), os atributos textuais/enumerados (`nome`, `status`) e o campo binário (`byte[] imagem` $\leftrightarrow$ `MEDIUMBLOB`) utilizado para armazenamento de imagens no banco.
+No mapeamento de `Personagem`, a chave primária `idPersonagem` corresponde a `id_personagem` com `AUTO_INCREMENT`; a associação obrigatória `usuario` corresponde à chave estrangeira `id_usuario`; `nome` é persistido como `VARCHAR(120)`; `status` como `ENUM('ATIVO', 'INATIVO')`; `imagem` como `MEDIUMBLOB`; e `createdAt` como `DATETIME`. Os bytes da imagem são omitidos da resposta JSON e a propriedade derivada `temImagem` indica se o personagem possui uma imagem armazenada.
+
+O exemplo `Aramil` representa uma instância válida de `Personagem`: identificador `27`, pertencente ao usuário `3`, com status `ATIVO` e imagem presente.
 
 ---
 
 # 8. Uso de Inteligência Artificial
 
-Ferramentas de inteligência artificial (Google Gemini) foram empregadas como suporte técnico na revisão dos artefatos de modelagem (DER e MR), no apoio à geração da massa de dados fictícios do script de povoamento (`seed.sql`), na configuração da inicialização do banco via Docker Compose e na estruturação da documentação e do diagrama da camada de persistência.
+Foram utilizados ferramentas de inteligência artificial do Google e da Anthropic. 
+Elas foram utilizadas para executar a revisão dos documentos e dos diagramas (DER, MR e Diagrama da Camada de Persistência), geração da massa de dados para o teste (`seed.sql`), ajudas pontuais no backend e implementação completa do frontend.
