@@ -35,6 +35,12 @@ public class UsuarioDao {
              ORDER BY id_usuario
             """;
 
+    private static final String SELECT_BY_EMAIL = """
+            SELECT id_usuario, nome, email, hash_senha, data_nascimento, created_at
+              FROM USUARIO
+             WHERE LOWER(email) = LOWER(:email)
+            """;
+
     private static final String UPDATE = """
             UPDATE USUARIO
                SET nome = :nome, email = :email, hash_senha = :hashSenha,
@@ -89,6 +95,21 @@ public class UsuarioDao {
             }
         } catch (SQLException e) {
             throw new DaoException("Erro ao buscar USUARIO id=" + idUsuario, e);
+        }
+    }
+
+    public Optional<Usuario> buscarPorEmail(String email) {
+        Objects.requireNonNull(email, "email");
+
+        try (Connection conn = dataSource.getConnection();
+             NamedPreparedStatement ps = NamedPreparedStatement.prepare(conn, SELECT_BY_EMAIL)) {
+
+            ps.setParam("email", email);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapear(rs)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DaoException("Erro ao buscar USUARIO por email", e);
         }
     }
 

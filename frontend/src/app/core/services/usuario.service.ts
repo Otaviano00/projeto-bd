@@ -16,6 +16,10 @@ export class UsuarioService {
     return this.http.get<Usuario[]>(this.baseUrl);
   }
 
+  entrar(email: string): Observable<Usuario> {
+    return this.http.post<Usuario>(`${this.baseUrl}/login`, { email });
+  }
+
   buscarPorId(idUsuario: number): Observable<Usuario> {
     return this.http.get<Usuario>(`${this.baseUrl}/${idUsuario}`);
   }

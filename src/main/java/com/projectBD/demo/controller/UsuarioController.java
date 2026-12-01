@@ -1,5 +1,6 @@
 package com.projectBD.demo.controller;
 
+import com.projectBD.demo.dto.LoginRequest;
 import com.projectBD.demo.entity.Usuario;
 import com.projectBD.demo.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,11 @@ public class UsuarioController {
     @ResponseStatus(HttpStatus.CREATED)
     public Usuario criar(@RequestBody Usuario usuario) {
         return service.criar(usuario);
+    }
+
+    @PostMapping("/login")
+    public Usuario entrar(@RequestBody LoginRequest request) {
+        return service.entrar(request.email());
     }
 
     @PutMapping("/{idUsuario}")

@@ -27,6 +27,14 @@ public class UsuarioService {
         return dao.listarTodos();
     }
 
+    public Usuario entrar(String email) {
+        Validacao.exigirTexto(email, "email");
+        String emailNormalizado = email.trim();
+        return dao.buscarPorEmail(emailNormalizado).orElseThrow(
+                () -> new RecursoNaoEncontradoException(
+                        "Usuario nao encontrado para o email informado"));
+    }
+
     public Usuario atualizar(Long idUsuario, Usuario usuario) {
         usuario.setIdUsuario(idUsuario);
         validar(usuario);

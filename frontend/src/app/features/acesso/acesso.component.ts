@@ -60,24 +60,15 @@ export class AcessoComponent {
     this.carregandoLogin = true;
     this.erroLogin = '';
     const email = this.formLogin.controls.email.value.trim().toLocaleLowerCase('pt-BR');
-
-    this.usuarioService.listar().subscribe({
-      next: (usuarios) => {
-        const usuario = usuarios.find(
-          (item) => item.email.toLocaleLowerCase('pt-BR') === email
-        );
-
-        if (!usuario) {
-          this.erroLogin = 'Não encontramos uma conta com esse e-mail.';
-          this.carregandoLogin = false;
-          return;
-        }
-
+    this.usuarioService.entrar(email).subscribe({
+      next: (usuario) => {
         this.concluirAcesso(usuario);
         this.carregandoLogin = false;
       },
-      error: () => {
-        this.erroLogin = 'Não foi possível consultar as contas. Tente novamente.';
+      error: (erro) => {
+        this.erroLogin = erro.status === 404
+          ? 'Não encontramos uma conta com esse e-mail.'
+          : 'Não foi possível entrar. Tente novamente.';
         this.carregandoLogin = false;
       }
     });
