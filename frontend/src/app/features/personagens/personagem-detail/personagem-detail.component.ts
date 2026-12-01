@@ -213,7 +213,7 @@ export class PersonagemDetailComponent implements OnInit {
         this.personagemService.transferirItem(this.idPersonagem, res.para, item.idItem!, res.quantidade).subscribe({
           next: () => {
             this.snackBar.open(
-              `Item "${item.nome}" transferido com sucesso! Transação ACID concluída no banco.`,
+              `Item "${item.nome}" transferido com sucesso!`,
               'OK',
               { duration: 4500 }
             );
@@ -314,7 +314,7 @@ export class PersonagemDetailComponent implements OnInit {
       if (arquivo) {
         this.arquivoService.salvarFicha('personagens', this.idPersonagem, s.idSistema!, arquivo).subscribe({
           next: () => {
-            this.snackBar.open('Ficha enviada e salva no banco (BLOB) com sucesso!', 'OK', { duration: 3500 });
+            this.snackBar.open('Ficha enviada com sucesso!', 'OK', { duration: 3500 });
             this.carregarSistemas();
           }
         });
@@ -336,7 +336,7 @@ export class PersonagemDetailComponent implements OnInit {
       if (confirmado) {
         this.arquivoService.removerFicha('personagens', this.idPersonagem, s.idSistema!).subscribe({
           next: () => {
-            this.snackBar.open('Ficha removida do banco!', 'OK', { duration: 3000 });
+            this.snackBar.open('Ficha removida!', 'OK', { duration: 3000 });
             this.carregarSistemas();
           }
         });

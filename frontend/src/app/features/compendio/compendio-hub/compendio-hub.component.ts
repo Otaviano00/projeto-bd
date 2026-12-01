@@ -153,7 +153,7 @@ export class CompendioHubComponent implements OnInit {
     );
   }
 
-  // ---- Upload de Imagem Genérico (BLOB) ----
+  // ---- Upload genérico de imagem ----
 
   alterarImagem(tipo: RecursoComImagem, id: number, nome: string): void {
     const data: FileUploadDialogData = {
@@ -169,7 +169,7 @@ export class CompendioHubComponent implements OnInit {
       if (arquivo) {
         this.arquivoService.salvarImagem(tipo, id, arquivo).subscribe({
           next: () => {
-            this.snackBar.open('Imagem atualizada e salva no banco!', 'OK', { duration: 3000 });
+            this.snackBar.open('Imagem atualizada!', 'OK', { duration: 3000 });
             this.atualizarLista(tipo);
           }
         });

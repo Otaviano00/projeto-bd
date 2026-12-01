@@ -138,12 +138,12 @@ export class CampanhaDetailComponent implements OnInit {
     });
   }
 
-  // ---- Ações da Campanha (Stored Procedure) ----
+  // ---- Ações da Campanha ----
 
   confirmarEncerramento(): void {
     const data: ConfirmDialogData = {
       titulo: 'Encerrar Campanha',
-      mensagem: 'Deseja realmente encerrar esta campanha? A Stored Procedure "sp_encerrar_campanha" será executada no banco, definindo a campanha como INATIVA e encerrando todas as sessões em aberto.',
+      mensagem: 'Deseja realmente encerrar esta campanha? Ela será definida como inativa e todas as sessões em aberto serão finalizadas.',
       textoConfirmar: 'Encerrar Campanha',
       corBotao: 'warn',
       icone: 'flag'
@@ -245,7 +245,7 @@ export class CampanhaDetailComponent implements OnInit {
   renumerarSessoes(): void {
     const data: ConfirmDialogData = {
       titulo: 'Renumerar Sessões',
-      mensagem: 'Deseja executar a Stored Procedure "sp_renumerar_sessoes"? Ela reorganizará cronologicamente a numeração de todas as sessões desta campanha (1, 2, 3...).',
+      mensagem: 'Deseja reorganizar cronologicamente a numeração de todas as sessões desta campanha (1, 2, 3...)?',
       textoConfirmar: 'Renumerar',
       corBotao: 'primary',
       icone: 'format_list_numbered'

@@ -112,7 +112,7 @@ export class AnotacaoListComponent implements OnInit {
         this.anotacaoService.criar(idUsuario, nova).subscribe({
           next: (criada) => {
             this.snackBar.open(
-              `Anotação #${criada.id?.numeroAnotacao} salva com sucesso! (Trigger BD)`,
+              `Anotação #${criada.id?.numeroAnotacao} salva com sucesso!`,
               'OK',
               { duration: 3500 }
             );

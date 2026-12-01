@@ -94,11 +94,11 @@
             ></textarea>
           </mat-form-field>
 
-          <!-- Seção de Criação Completa (Transacional com NPCs e Cenários) -->
+          <!-- Criação completa com NPCs e cenários -->
           @if (!modoEdicao) {
             <div class="completa-box">
               <mat-checkbox [(ngModel)]="criacaoCompleta" [ngModelOptions]="{standalone: true}">
-                <strong>Criação Completa:</strong> Vincular NPCs e Cenários iniciais em lote nesta mesma transação
+                <strong>Criação Completa:</strong> Vincular NPCs e Cenários iniciais de uma só vez
               </mat-checkbox>
 
               @if (criacaoCompleta) {

@@ -16,7 +16,7 @@
     <!-- Card de Cabeçalho do Personagem -->
     <header class="character-header-card">
       <div class="header-content">
-        <!-- Avatar / Foto com Ações de Upload BLOB -->
+        <!-- Avatar e ações de imagem -->
         <div class="avatar-container">
           @if (personagem.temImagem) {
             <img
@@ -36,7 +36,7 @@
                 mat-mini-fab
                 color="primary"
                 (click)="alterarAvatar()"
-                matTooltip="Enviar/Alterar foto (Upload BLOB no MySQL)"
+                matTooltip="Enviar ou alterar foto"
                 class="btn-avatar"
               >
                 <mat-icon>photo_camera</mat-icon>
@@ -107,7 +107,7 @@
             <div class="tab-action-bar">
               <div class="action-info">
                 <h3>Equipamentos, Armas e Recursos</h3>
-                <p>Gerencie itens e transfira recursos entre personagens com transações atômicas no banco.</p>
+                <p>Gerencie itens e transfira recursos entre personagens de forma segura.</p>
               </div>
 
               @if (ehDono) {
@@ -163,7 +163,7 @@
                           mat-flat-button
                           color="accent"
                           (click)="abrirDialogTransferirItem(item)"
-                          matTooltip="Transferir unidades para outro personagem via transação segura"
+                          matTooltip="Transferir unidades para outro personagem"
                         >
                           <mat-icon>swap_horiz</mat-icon>
                           Transferir
@@ -188,7 +188,7 @@
             <div class="tab-action-bar">
               <div class="action-info">
                 <h3>Sistemas de Regras Vinculados</h3>
-                <p>Fichas em PDF ou imagem salvas como BLOB no MySQL para cada sistema de RPG associado.</p>
+                <p>Fichas em PDF ou imagem para cada sistema de RPG associado.</p>
               </div>
 
               @if (ehDono) {
@@ -227,7 +227,7 @@
                         <mat-icon class="sheet-icon">picture_as_pdf</mat-icon>
                         <div class="sheet-info">
                           <strong>Ficha do Personagem</strong>
-                          <span>Armazenada em MEDIUMBLOB</span>
+                          <span>Arquivo da ficha vinculado ao sistema</span>
                         </div>
                       </div>
                     </mat-card-content>

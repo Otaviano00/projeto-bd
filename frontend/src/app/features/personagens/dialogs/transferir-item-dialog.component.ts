@@ -41,7 +41,7 @@ export interface TransferirItemDialogData {
         <p><strong>De:</strong> {{ data.nomeOrigem }}</p>
         <span class="db-note">
           <mat-icon class="db-icon">lock</mat-icon>
-          Operação transacional no banco: trava a linha de saldo (FOR UPDATE), debita a origem e credita o destino com garantia ACID.
+          A transferência débita a origem e credita o destino em uma única operação segura.
         </span>
       </div>
 

@@ -77,7 +77,7 @@ export interface FichasTemplateManagerData {
                 <span class="tipo-badge" [ngClass]="t.tipo.toLowerCase()">
                   {{ t.tipo }}
                 </span>
-                <span class="file-label">Arquivo de Ficha (BLOB)</span>
+                <span class="file-label">Arquivo de ficha</span>
               </div>
 
               <div class="template-actions">

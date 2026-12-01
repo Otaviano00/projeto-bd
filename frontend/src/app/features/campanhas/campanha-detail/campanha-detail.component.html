@@ -41,7 +41,7 @@
               (click)="confirmarEncerramento()"
               [disabled]="executandoAcao"
               class="btn-close-campaign"
-              matTooltip="Executa a Procedure 'sp_encerrar_campanha' e finaliza sessões abertas"
+              matTooltip="Finaliza todas as sessões abertas e encerra a campanha"
             >
               <mat-icon>flag</mat-icon>
               Encerrar Campanha
@@ -118,7 +118,7 @@
             <div class="tab-action-bar">
               <div class="action-info">
                 <h3>Histórico Cronológico dos Encontros</h3>
-                <p>A numeração é gerada automaticamente por Trigger no MySQL.</p>
+                <p>A numeração das sessões é preenchida automaticamente.</p>
               </div>
 
               <div class="action-buttons">
@@ -127,7 +127,7 @@
                     mat-stroked-button
                     (click)="renumerarSessoes()"
                     [disabled]="executandoAcao || sessoes.length === 0"
-                    matTooltip="Reorganiza a numeração de 1..N via Procedure 'sp_renumerar_sessoes'"
+                    matTooltip="Reorganiza a numeração das sessões de 1 a N"
                   >
                     <mat-icon>format_list_numbered</mat-icon>
                     Renumerar
@@ -140,7 +140,7 @@
                   color="primary"
                   (click)="abrirDialogNovaSessao()"
                   [disabled]="campanha.status === 'INATIVA'"
-                  [matTooltip]="campanha.status === 'INATIVA' ? 'Não é possível criar sessão em campanha inativa (Trigger BD)' : 'Registrar novo encontro'"
+                  [matTooltip]="campanha.status === 'INATIVA' ? 'Não é possível criar sessão em campanha inativa' : 'Registrar novo encontro'"
                 >
                   <mat-icon>add</mat-icon>
                   Nova Sessão
@@ -152,7 +152,7 @@
             @if (campanha.status === 'INATIVA') {
               <div class="warning-banner">
                 <mat-icon>lock</mat-icon>
-                <span>Campanha encerrada: a criação de novas sessões está bloqueada por regra de integridade do banco de dados (Trigger).</span>
+                <span>Campanha encerrada: não é possível criar novas sessões.</span>
               </div>
             }
 

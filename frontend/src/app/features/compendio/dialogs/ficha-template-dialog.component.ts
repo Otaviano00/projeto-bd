@@ -66,7 +66,7 @@ export interface FichaTemplateDialogData {
           <p>
             {{ data.template ? 'Clique ou arraste para substituir o arquivo atual (opcional)' : 'Clique ou arraste a ficha (PDF ou imagem)' }}
           </p>
-          <span>Armazenado como MEDIUMBLOB no MySQL</span>
+          <span>PDF ou imagem de até 10 MB</span>
         } @else {
           <mat-icon class="drop-icon ok">check_circle</mat-icon>
           <p class="file-name">{{ arquivoSelecionado.name }}</p>
