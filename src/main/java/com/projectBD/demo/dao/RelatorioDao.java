@@ -30,72 +30,38 @@ public class RelatorioDao {
              ORDER BY id_campanha
             """;
 
-    // LEFT JOIN + GROUP BY: personagens sem item tambem aparecem (com 0).
     private static final String INVENTARIO_DO_USUARIO = """
-            SELECT p.id_personagem, p.nome, p.status,
-                   COUNT(pit.id_item) AS tipos_de_item,
-                   COALESCE(SUM(pit.quantidade), 0) AS total_itens
-              FROM PERSONAGEM p
-              LEFT JOIN PERSONAGEM_ITEM pit ON pit.id_personagem = p.id_personagem
-             WHERE p.id_usuario = :idUsuario
-             GROUP BY p.id_personagem, p.nome, p.status
-             ORDER BY total_itens DESC, p.nome
+            SELECT id_personagem, nome, status, tipos_de_item, total_itens
+              FROM v_inventario_personagem
+             WHERE id_usuario = :idUsuario
+             ORDER BY total_itens DESC, nome
             """;
 
     private static final String ITENS_MAIS_POSSUIDOS = """
-            SELECT i.id_item, i.nome,
-                   COUNT(pit.id_personagem) AS personagens,
-                   SUM(pit.quantidade) AS quantidade_total
-              FROM ITEM i
-              JOIN PERSONAGEM_ITEM pit ON pit.id_item = i.id_item
-             GROUP BY i.id_item, i.nome
-             ORDER BY quantidade_total DESC, i.nome
+            SELECT id_item, nome, personagens, quantidade_total
+              FROM v_itens_ranking
+             ORDER BY quantidade_total DESC, nome
              LIMIT :limite
             """;
 
-    // Divisao relacional: personagens para os quais NAO existe sessao da campanha em que faltaram.
-    // O primeiro EXISTS evita listar todo mundo quando a campanha ainda nao tem sessoes.
     private static final String PERSONAGENS_EM_TODAS_AS_SESSOES = """
-            SELECT p.id_personagem, p.nome
-              FROM PERSONAGEM p
-             WHERE EXISTS (SELECT 1
-                             FROM SESSAO s0
-                            WHERE s0.id_campanha = :idCampanha)
-               AND NOT EXISTS (SELECT 1
-                                 FROM SESSAO s
-                                WHERE s.id_campanha = :idCampanha
-                                  AND NOT EXISTS (SELECT 1
-                                                    FROM PERSONAGEM_SESSAO ps
-                                                   WHERE ps.id_personagem = p.id_personagem
-                                                     AND ps.id_campanha = s.id_campanha
-                                                     AND ps.numero_sessao = s.numero_sessao))
-             ORDER BY p.nome
+            SELECT id_personagem, nome
+              FROM v_personagens_assiduos
+             WHERE id_campanha = :idCampanha
+             ORDER BY nome
             """;
 
-    // Campanhas ativas sem nenhuma sessao ou cuja ultima sessao e anterior a :corte.
     private static final String CAMPANHAS_PARADAS = """
-            SELECT c.id_campanha, c.nome, MAX(s.data_hora) AS ultima_sessao
-              FROM CAMPANHA c
-              LEFT JOIN SESSAO s ON s.id_campanha = c.id_campanha
-             WHERE c.status = 'ATIVA'
-             GROUP BY c.id_campanha, c.nome
-            HAVING MAX(s.data_hora) IS NULL OR MAX(s.data_hora) < :corte
-             ORDER BY ultima_sessao, c.nome
+            SELECT id_campanha, nome, ultima_sessao
+              FROM v_campanhas_paradas
+             WHERE ultima_sessao IS NULL OR ultima_sessao < :corte
+             ORDER BY ultima_sessao, nome
             """;
 
-    // Usuarios que sao mestres de alguma campanha E donos de algum personagem.
     private static final String MESTRES_E_JOGADORES = """
-            SELECT u.id_usuario, u.nome,
-                   (SELECT COUNT(*)
-                      FROM CAMPANHA c
-                     WHERE c.id_mestre = u.id_usuario) AS campanhas_como_mestre,
-                   (SELECT COUNT(*)
-                      FROM PERSONAGEM p
-                     WHERE p.id_usuario = u.id_usuario) AS personagens
-              FROM USUARIO u
-             WHERE EXISTS (SELECT 1 FROM CAMPANHA c WHERE c.id_mestre = u.id_usuario)
-               AND EXISTS (SELECT 1 FROM PERSONAGEM p WHERE p.id_usuario = u.id_usuario)
-             ORDER BY u.nome
+            SELECT id_usuario, nome, campanhas_como_mestre, personagens
+              FROM v_mestres_e_jogadores
+             ORDER BY nome
             """;
 
     @FunctionalInterface

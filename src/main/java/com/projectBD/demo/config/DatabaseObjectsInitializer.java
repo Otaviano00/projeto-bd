@@ -55,6 +55,80 @@ public class DatabaseObjectsInitializer implements ApplicationRunner {
                       JOIN SISTEMA s ON s.id_sistema = c.id_sistema
                     """);
 
+            statement.executeUpdate("""
+                    CREATE OR REPLACE VIEW v_inventario_personagem AS
+                    SELECT p.id_usuario,
+                           p.id_personagem,
+                           p.nome,
+                           p.status,
+                           COUNT(pit.id_item) AS tipos_de_item,
+                           COALESCE(SUM(pit.quantidade), 0) AS total_itens
+                      FROM PERSONAGEM p
+                      LEFT JOIN PERSONAGEM_ITEM pit ON pit.id_personagem = p.id_personagem
+                     GROUP BY p.id_usuario, p.id_personagem, p.nome, p.status
+                    """);
+
+            statement.executeUpdate("""
+                    CREATE OR REPLACE VIEW v_itens_ranking AS
+                    SELECT i.id_item,
+                           i.nome,
+                           COUNT(pit.id_personagem) AS personagens,
+                           SUM(pit.quantidade) AS quantidade_total
+                      FROM ITEM i
+                      JOIN PERSONAGEM_ITEM pit ON pit.id_item = i.id_item
+                     GROUP BY i.id_item, i.nome
+                    """);
+
+            statement.executeUpdate("""
+                    CREATE OR REPLACE VIEW v_personagens_assiduos AS
+                    SELECT ps.id_campanha,
+                           p.id_personagem,
+                           p.nome
+                      FROM PERSONAGEM p
+                      JOIN PERSONAGEM_SESSAO ps ON ps.id_personagem = p.id_personagem
+                      JOIN (
+                            SELECT id_campanha, COUNT(*) AS total_sessoes
+                              FROM SESSAO
+                             GROUP BY id_campanha
+                      ) sessoes ON sessoes.id_campanha = ps.id_campanha
+                     GROUP BY ps.id_campanha, sessoes.total_sessoes, p.id_personagem, p.nome
+                    HAVING COUNT(DISTINCT ps.numero_sessao) = sessoes.total_sessoes
+                    """);
+
+            statement.executeUpdate("""
+                    CREATE OR REPLACE VIEW v_campanhas_paradas AS
+                    SELECT c.id_campanha,
+                           c.nome,
+                           MAX(s.data_hora) AS ultima_sessao
+                      FROM CAMPANHA c
+                      LEFT JOIN SESSAO s ON s.id_campanha = c.id_campanha
+                     WHERE c.status = 'ATIVA'
+                     GROUP BY c.id_campanha, c.nome
+                    """);
+
+            statement.executeUpdate("""
+                    CREATE OR REPLACE VIEW v_mestres_e_jogadores AS
+                    SELECT u.id_usuario,
+                           u.nome,
+                           (SELECT COUNT(*)
+                              FROM CAMPANHA c
+                             WHERE c.id_mestre = u.id_usuario) AS campanhas_como_mestre,
+                           (SELECT COUNT(*)
+                              FROM PERSONAGEM p
+                             WHERE p.id_usuario = u.id_usuario) AS personagens
+                      FROM USUARIO u
+                     WHERE EXISTS (
+                            SELECT 1
+                              FROM CAMPANHA c
+                             WHERE c.id_mestre = u.id_usuario
+                      )
+                       AND EXISTS (
+                            SELECT 1
+                              FROM PERSONAGEM p
+                             WHERE p.id_usuario = u.id_usuario
+                      )
+                    """);
+
             if (!procedureExiste(connection, "sp_encerrar_campanha")) {
                 statement.executeUpdate("""
                     CREATE PROCEDURE sp_encerrar_campanha(
